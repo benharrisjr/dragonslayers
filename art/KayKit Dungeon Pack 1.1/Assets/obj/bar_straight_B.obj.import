@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://3dnxkecn6yak"
+path="res://.godot/imported/bar_straight_B.obj-2456d69d3d109cc2ec8ce24f86cecdea.mesh"
+
+[deps]
+
+files=["res://.godot/imported/bar_straight_B.obj-2456d69d3d109cc2ec8ce24f86cecdea.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/bar_straight_B.obj"
+dest_files=["res://.godot/imported/bar_straight_B.obj-2456d69d3d109cc2ec8ce24f86cecdea.mesh", "res://.godot/imported/bar_straight_B.obj-2456d69d3d109cc2ec8ce24f86cecdea.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

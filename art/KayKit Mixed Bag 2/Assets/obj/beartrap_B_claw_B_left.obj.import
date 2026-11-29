@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://odxg2vk6yeai"
+path="res://.godot/imported/beartrap_B_claw_B_left.obj-1f1f0a6c9a69200db11f6ab2772b8c7c.mesh"
+
+[deps]
+
+files=["res://.godot/imported/beartrap_B_claw_B_left.obj-1f1f0a6c9a69200db11f6ab2772b8c7c.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 2/Assets/obj/beartrap_B_claw_B_left.obj"
+dest_files=["res://.godot/imported/beartrap_B_claw_B_left.obj-1f1f0a6c9a69200db11f6ab2772b8c7c.mesh", "res://.godot/imported/beartrap_B_claw_B_left.obj-1f1f0a6c9a69200db11f6ab2772b8c7c.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

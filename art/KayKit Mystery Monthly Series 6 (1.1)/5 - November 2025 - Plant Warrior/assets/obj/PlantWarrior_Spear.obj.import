@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dqnce40uuv08c"
+path="res://.godot/imported/PlantWarrior_Spear.obj-e43b8a0897ea13381bb12ba88bc36734.mesh"
+
+[deps]
+
+files=["res://.godot/imported/PlantWarrior_Spear.obj-e43b8a0897ea13381bb12ba88bc36734.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/5 - November 2025 - Plant Warrior/assets/obj/PlantWarrior_Spear.obj"
+dest_files=["res://.godot/imported/PlantWarrior_Spear.obj-e43b8a0897ea13381bb12ba88bc36734.mesh", "res://.godot/imported/PlantWarrior_Spear.obj-e43b8a0897ea13381bb12ba88bc36734.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

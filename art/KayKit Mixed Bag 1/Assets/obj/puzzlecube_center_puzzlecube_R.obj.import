@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bkymqxupbxf5p"
+path="res://.godot/imported/puzzlecube_center_puzzlecube_R.obj-f58a8cd5d6c01a8d4c2b10c5af44be91.mesh"
+
+[deps]
+
+files=["res://.godot/imported/puzzlecube_center_puzzlecube_R.obj-f58a8cd5d6c01a8d4c2b10c5af44be91.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 1/Assets/obj/puzzlecube_center_puzzlecube_R.obj"
+dest_files=["res://.godot/imported/puzzlecube_center_puzzlecube_R.obj-f58a8cd5d6c01a8d4c2b10c5af44be91.mesh", "res://.godot/imported/puzzlecube_center_puzzlecube_R.obj-f58a8cd5d6c01a8d4c2b10c5af44be91.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

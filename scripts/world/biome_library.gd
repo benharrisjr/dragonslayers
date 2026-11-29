@@ -1,7 +1,7 @@
 class_name BiomeLibrary
 extends RefCounted
 
-## The nine terrain types the 16 chunks are drawn from.
+## The ten terrain types the 16 chunks are drawn from.
 ##
 ## Terrain colour lives here rather than in the Kenney block meshes because those only ship in
 ## grass and snow, and every one of them samples a single shared `colormap` atlas -- eight
@@ -30,7 +30,8 @@ static func _build() -> void:
 		"height_levels": 0, "mesa_threshold": 1.0, "prop_density": 0.01,
 		"monster_ids": [], "monster_count": 0, "chest_count": 1,
 		"props": [
-			_prop("kenney_fantasy-town-kit_2", "tree", 1.4, 1.4, 1.2),
+			_prop("kenney_fantasy-town-kit_2", "tree", 1.0, 1.4, 1.2),
+			_prop(BroadTree.KIT, "tree-round", 1.2, 2.0, 1.2),
 		],
 	})
 	_add(&"plains", "Plains", Color(0.42, 0.66, 0.28), Color(0.5, 0.42, 0.3), {
@@ -38,7 +39,8 @@ static func _build() -> void:
 		"monster_ids": [&"skeleton_minion", &"skeleton_rogue"], "monster_count": 16,
 		"chest_count": 1,
 		"props": [
-			_prop("kenney_survival-kit", "tree", 1.6, 2.4, 1.1),
+			_prop("kenney_survival-kit", "tree", 1.0, 2.4, 1.1),
+			_prop(BroadTree.KIT, "tree-round", 1.0, 2.2, 1.2),
 			_prop("kenney_survival-kit", "rock-a", 1.2, 2.2, 0.9),
 			_prop("kenney_survival-kit", "rock-b", 1.0, 2.2, 0.9),
 		],
@@ -48,6 +50,7 @@ static func _build() -> void:
 		"monster_ids": [&"skeleton_minion"], "monster_count": 11, "chest_count": 2,
 		"props": [
 			_prop("kenney_survival-kit", "tree-autumn", 1.0, 2.2, 1.1),
+			_prop(BroadTree.KIT, "tree-round", 1.0, 2.1, 1.2),
 		],
 	})
 	_add(&"forest", "Forest", Color(0.24, 0.48, 0.24), Color(0.38, 0.32, 0.24), {
@@ -58,6 +61,7 @@ static func _build() -> void:
 			_prop("kenney_survival-kit", "tree-tall", 3.0, 2.6, 1.2),
 			_prop("kenney_survival-kit", "tree", 2.6, 2.4, 1.1),
 			_prop("kenney_survival-kit", "tree-autumn-tall", 1.4, 2.4, 1.2),
+			_prop(BroadTree.KIT, "tree-round", 1.0, 2.3, 1.2),
 			_prop("kenney_survival-kit", "rock-c", 0.8, 2.2, 0.9),
 		],
 	})
@@ -75,8 +79,8 @@ static func _build() -> void:
 		"height_levels": 1, "mesa_threshold": 0.76, "water_level": 0, "prop_density": 0.043,
 		"monster_ids": [&"skeleton_minion"], "monster_count": 11, "chest_count": 2,
 		"props": [
-			_prop("kenney_survival-kit", "tree", 1.4, 2.3, 1.1),
-			_prop("kenney_survival-kit", "rock-flat-grass", 1.6, 2.4, 0.9),
+			_prop("kenney_survival-kit", "tree", 0.8, 2.3, 1.1),
+			_prop(BroadTree.KIT, "tree-round", 1.0, 2.2, 1.2),
 		],
 	})
 	_add(&"temple", "Temple", Color(0.55, 0.53, 0.48), Color(0.48, 0.46, 0.44), {
@@ -94,8 +98,29 @@ static func _build() -> void:
 		"low_color": Color(0.5, 0.5, 0.36),
 		"monster_ids": [&"skeleton_minion"], "monster_count": 6, "chest_count": 2,
 		"props": [
+			_prop(BroadTree.KIT, "tree-palm", 2.0, 2.3, 0.6),
 			_prop("kenney_survival-kit", "rock-sand-a", 1.2, 2.2, 1.0),
 			_prop("kenney_survival-kit", "rock-sand-b", 1.0, 2.2, 1.0),
+		],
+	})
+	## Dead trees and autumn pines over thin grey grass, with a fenced cemetery somewhere in it
+	## (Graveyard). Its scenery is KayKit's, put down at its own size.
+	_add(&"graveyard", "Graveyard", Color(0.37, 0.42, 0.33), Color(0.4, 0.39, 0.42), {
+		"height_levels": 1, "mesa_threshold": 0.74, "prop_density": 0.03,
+		"monster_ids": [&"skeleton_minion", &"skeleton_warrior", &"skeleton_mage"],
+		"monster_count": 18, "chest_count": 2,
+		"props": [
+			_raw_prop(KayKit.halloween("tree_dead_large"), 1.6, 1.5, 0.9, {"burnable": true}),
+			_raw_prop(KayKit.halloween("tree_dead_medium"), 1.4, 1.5, 0.8, {"burnable": true}),
+			_raw_prop(KayKit.halloween("tree_dead_small"), 1.0, 1.5, 0.7, {"burnable": true}),
+			_raw_prop(KayKit.forest("Tree_Bare_1_C", 2), 0.8, 1.3, 0.9, {"burnable": true}),
+			_raw_prop(KayKit.forest("Tree_Bare_2_C", 2), 0.8, 1.2, 0.8, {"burnable": true}),
+			_raw_prop(KayKit.halloween("tree_pine_orange_large"), 1.0, 1.3, 1.3, {"burnable": true}),
+			_raw_prop(KayKit.halloween("tree_pine_orange_medium"), 0.8, 1.3, 1.1, {"burnable": true}),
+			_raw_prop(KayKit.halloween("tree_pine_yellow_medium"), 0.8, 1.3, 1.1, {"burnable": true}),
+			_raw_prop(KayKit.halloween("gravemarker_A"), 0.5, 1.2, 0.6),
+			_raw_prop(KayKit.halloween("gravemarker_B"), 0.5, 1.2, 0.6),
+			_raw_prop(KayKit.forest("Rock_1_E"), 0.8, 1.2, 1.2, {"liftable": true}),
 		],
 	})
 	## The mountain is terraces round a summit platform, and it is where the dragon waits.
@@ -145,7 +170,7 @@ static func _add(id: StringName, name: String, ground: Color, cliff: Color,
 ##
 ## Scenery is trees and rocks only, and both are drawn big: the numbers in the tables above are
 ## the kits' natural sizes, and TREE_SIZE / ROCK_SIZE are applied on top, to the collider as well.
-const TREE_SIZE := 3.0
+const TREE_SIZE := 2.4
 const ROCK_SIZE := 2.5
 
 
@@ -159,3 +184,13 @@ static func _prop(kit: String, model: String, weight: float, scale: float,
 		"radius": radius * size,
 		"size": size,
 	}
+
+
+## A prop from a kit that is already at this world's scale (KayKit's scenery packs): `path` is
+## the model's own, `scale` and `radius` are in metres as they stand. `flags` may say "burnable"
+## or "liftable" outright, for models whose file names the chunk does not know by their start.
+static func _raw_prop(path: String, weight: float, scale: float, radius: float,
+		flags: Dictionary = {}) -> Dictionary:
+	var prop := {"path": path, "weight": weight, "scale": scale, "radius": radius, "size": 1.0}
+	prop.merge(flags)
+	return prop

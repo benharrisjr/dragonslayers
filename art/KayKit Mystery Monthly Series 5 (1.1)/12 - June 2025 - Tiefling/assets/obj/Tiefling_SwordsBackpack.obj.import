@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cdnc7e4cpgwd0"
+path="res://.godot/imported/Tiefling_SwordsBackpack.obj-1a9930bb1915116a6bc0c04be7489dfe.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Tiefling_SwordsBackpack.obj-1a9930bb1915116a6bc0c04be7489dfe.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 5 (1.1)/12 - June 2025 - Tiefling/assets/obj/Tiefling_SwordsBackpack.obj"
+dest_files=["res://.godot/imported/Tiefling_SwordsBackpack.obj-1a9930bb1915116a6bc0c04be7489dfe.mesh", "res://.godot/imported/Tiefling_SwordsBackpack.obj-1a9930bb1915116a6bc0c04be7489dfe.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

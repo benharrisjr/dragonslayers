@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bblgy2ygbb1sg"
+path="res://.godot/imported/floor_tile_big_grate_open.obj-4af59954a27d6e87bfda29ccc7d493fa.mesh"
+
+[deps]
+
+files=["res://.godot/imported/floor_tile_big_grate_open.obj-4af59954a27d6e87bfda29ccc7d493fa.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/floor_tile_big_grate_open.obj"
+dest_files=["res://.godot/imported/floor_tile_big_grate_open.obj-4af59954a27d6e87bfda29ccc7d493fa.mesh", "res://.godot/imported/floor_tile_big_grate_open.obj-4af59954a27d6e87bfda29ccc7d493fa.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

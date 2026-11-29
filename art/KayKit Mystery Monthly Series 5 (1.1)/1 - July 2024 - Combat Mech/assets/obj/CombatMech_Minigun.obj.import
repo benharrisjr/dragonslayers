@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cjufvj18k84sd"
+path="res://.godot/imported/CombatMech_Minigun.obj-f8856e115ced8d3b94df29ab41e2ebfc.mesh"
+
+[deps]
+
+files=["res://.godot/imported/CombatMech_Minigun.obj-f8856e115ced8d3b94df29ab41e2ebfc.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 5 (1.1)/1 - July 2024 - Combat Mech/assets/obj/CombatMech_Minigun.obj"
+dest_files=["res://.godot/imported/CombatMech_Minigun.obj-f8856e115ced8d3b94df29ab41e2ebfc.mesh", "res://.godot/imported/CombatMech_Minigun.obj-f8856e115ced8d3b94df29ab41e2ebfc.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

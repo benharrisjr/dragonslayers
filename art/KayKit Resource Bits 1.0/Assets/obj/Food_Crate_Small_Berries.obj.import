@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://c3r5a06dxv54i"
+path="res://.godot/imported/Food_Crate_Small_Berries.obj-4392088819525ecd78bfe1a786760cbc.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Food_Crate_Small_Berries.obj-4392088819525ecd78bfe1a786760cbc.mesh"]
+
+source_file="res://art/KayKit Resource Bits 1.0/Assets/obj/Food_Crate_Small_Berries.obj"
+dest_files=["res://.godot/imported/Food_Crate_Small_Berries.obj-4392088819525ecd78bfe1a786760cbc.mesh", "res://.godot/imported/Food_Crate_Small_Berries.obj-4392088819525ecd78bfe1a786760cbc.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

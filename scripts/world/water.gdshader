@@ -12,16 +12,23 @@ render_mode depth_draw_never, cull_disabled;
 //   - normals are taken from the waves in world space, as the river's mesh has no tangents;
 //   - the sea's surface heaves; the river's and the lake's stay flat, level with their falls;
 //   - still water too deep to stand in is shaded darker, with a pale line along the drop.
+//
+// Lit in steps, as binbun's later toon version of the same shader (water_toon.gdshader, supplied
+// with the project's assets) is: the light on it, and its glints, come in bands rather than
+// smoothly, so it sits with the comic shading of everything round it. Its colours and foam are
+// that version's too: a brighter turquoise over a deep blue, and more foam at the edges. Where
+// it added the water's own colour to every light's, here that is weighed by how bright the light
+// is, or the water would glow under the moon and beside every torch.
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 
-uniform vec3 surface_color : source_color = vec3(0.16, 0.5, 0.6);
-uniform vec3 depth_color : source_color = vec3(0.04, 0.2, 0.42);
+uniform vec3 surface_color : source_color = vec3(0.2, 0.85, 0.75);
+uniform vec3 depth_color : source_color = vec3(0.08, 0.2, 0.4);
 uniform vec3 foam_color : source_color = vec3(0.95, 0.99, 1.0);
 // Metres of water by which it is as dark as it gets.
 uniform float depth_size = 7.0;
-uniform float surface_roughness : hint_range(0.0, 1.0) = 0.12;
+uniform float surface_roughness : hint_range(0.0, 1.0) = 0.05;
 uniform float foam_roughness : hint_range(0.0, 1.0) = 0.6;
 
 uniform sampler2D caustics_texture : repeat_enable, filter_linear_mipmap;
@@ -38,15 +45,21 @@ uniform float wave_normal : hint_range(0.0, 1.0) = 0.35;
 uniform vec2 wave_velocity = vec2(0.02);
 
 uniform sampler2D foam_texture : repeat_enable, filter_linear_mipmap;
-uniform float edge_foam_depth_size = 0.45;
+uniform float edge_foam_depth_size = 0.7;
 uniform float wave_foam_amount : hint_range(0.0, 1.0) = 0.5;
-uniform float foam_start : hint_range(0.0, 1.0) = 0.3;
-uniform float foam_end : hint_range(0.0, 1.0) = 0.7;
+uniform float foam_start : hint_range(0.0, 1.0) = 0.2;
+uniform float foam_end : hint_range(0.0, 1.0) = 0.5;
 uniform float foam_exponent = 2.0;
 
 uniform float refraction_amount = 0.8;
 uniform float refraction_exponent = 0.5;
 uniform float displacement_amount = 0.0;
+
+// The steps the light and the glints come in, and how soft the edge between two steps is.
+uniform float diffuse_steps = 12.0;
+uniform float diffuse_smoothness : hint_range(0.0, 1.0, 0.01) = 0.2;
+uniform float specular_steps = 12.0;
+uniform float specular_smoothness : hint_range(0.0, 1.0, 0.01) = 0.2;
 
 uniform bool use_vertex_flow = false;
 // How fast the river carries its waves, in m/s.
@@ -160,4 +173,26 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 	ROUGHNESS = mix(surface_roughness, foam_roughness, foam);
 	ALBEDO = color;
+}
+
+// `value` (0 to 1) in `steps` bands, `smoothness` of the way between two blended.
+float banded(float value, float steps, float smoothness) {
+	float scaled = value * steps;
+	float base = floor(scaled);
+	float part = smoothstep(0.5 - smoothness * 0.5, 0.5 + smoothness * 0.5, scaled - base);
+	return (base + part) / steps;
+}
+
+void light() {
+	float strength = max(LIGHT_COLOR.r, max(LIGHT_COLOR.g, LIGHT_COLOR.b)) / PI;
+	vec3 tint = LIGHT_COLOR + ALBEDO * min(strength, 1.0);
+	float lit = banded(dot(NORMAL, LIGHT) * ATTENUATION, diffuse_steps, diffuse_smoothness);
+	DIFFUSE_LIGHT += tint * lit / PI;
+
+	float roughness = mix(0.01, 0.99, ROUGHNESS);
+	vec3 half_way = normalize(VIEW + LIGHT);
+	float facing = clamp(dot(NORMAL, half_way), 0.0, 1.0) * ATTENUATION;
+	float glint = clamp(pow(facing, 16.0 / roughness), 0.1, 0.99);
+	glint = mix(pow(glint, 2.0 - roughness), 0.0, pow(roughness, 0.1));
+	SPECULAR_LIGHT += tint * banded(glint, specular_steps, specular_smoothness);
 }

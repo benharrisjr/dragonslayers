@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cl3nujoqmemmb"
+path="res://.godot/imported/flax_flower_A.obj-b09eb7fe8c2cad34ea60ca08b8696a56.mesh"
+
+[deps]
+
+files=["res://.godot/imported/flax_flower_A.obj-b09eb7fe8c2cad34ea60ca08b8696a56.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 1/Assets/obj/flax_flower_A.obj"
+dest_files=["res://.godot/imported/flax_flower_A.obj-b09eb7fe8c2cad34ea60ca08b8696a56.mesh", "res://.godot/imported/flax_flower_A.obj-b09eb7fe8c2cad34ea60ca08b8696a56.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

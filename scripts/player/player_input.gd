@@ -108,6 +108,11 @@ func camera_turn() -> float:
 	return Input.get_axis(_prefix + "cam_left", _prefix + "cam_right")
 
 
+## Swings the camera to its other set position.
+func camera_snap_pressed() -> bool:
+	return enabled and Input.is_action_just_pressed(_prefix + "cam_snap")
+
+
 ## Camera tilt as a -1..1 rate: negative (stick up) looks up, matching a mouse drag upwards.
 func camera_pitch() -> float:
 	if not enabled:

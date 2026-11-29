@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://djxetsrb0ddv0"
+path="res://.godot/imported/Tree_7_B_Color6.obj-e6b71949c14e6203b4c26e43bad03edb.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Tree_7_B_Color6.obj-e6b71949c14e6203b4c26e43bad03edb.mesh"]
+
+source_file="res://art/KayKit Forest Nature Pack 1.0/Assets/obj/Color6/Tree_7_B_Color6.obj"
+dest_files=["res://.godot/imported/Tree_7_B_Color6.obj-e6b71949c14e6203b4c26e43bad03edb.mesh", "res://.godot/imported/Tree_7_B_Color6.obj-e6b71949c14e6203b4c26e43bad03edb.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://xekbe50gxovc"
+path="res://.godot/imported/candle_lit.obj-ee27b68ab9bef73cb2f85278b0b89471.mesh"
+
+[deps]
+
+files=["res://.godot/imported/candle_lit.obj-ee27b68ab9bef73cb2f85278b0b89471.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/candle_lit.obj"
+dest_files=["res://.godot/imported/candle_lit.obj-ee27b68ab9bef73cb2f85278b0b89471.mesh", "res://.godot/imported/candle_lit.obj-ee27b68ab9bef73cb2f85278b0b89471.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

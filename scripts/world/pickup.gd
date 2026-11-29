@@ -1,13 +1,14 @@
 class_name Pickup
 extends Node3D
 
-## A gem, a heart or a piece of gear lying on the ground waiting to be walked into. Money is gems
+## A gem, a heart or a piece of gear lying on the ground waiting to be walked into -- or a
+## rubber duck floating down the river (Duck). Money is gems
 ## (Gem): a green one is worth 1, red 2, blue 5, purple 10 and a diamond 25.
 ##
 ## Only the host decides a pickup was collected, then tells everyone to remove it. Letting each
 ## client claim locally would pay a four-player party four times for one coin.
 
-enum Kind { GOLD, HEART, ITEM }
+enum Kind { GOLD, HEART, ITEM, DUCK }
 
 const COLLECT_RADIUS := 1.6
 const BOB_HEIGHT := 0.18
@@ -107,6 +108,9 @@ func _net_collected(player_path: NodePath) -> void:
 			Kind.ITEM:
 				player.add_item(item_id())
 				GameSfx.play_at(&"item", global_position)
+			Kind.DUCK:
+				player.add_gold(amount)
+				GameSfx.play_at(&"squeak", global_position)
 	queue_free()
 
 
@@ -166,7 +170,7 @@ func _follow_carrier() -> void:
 ## Every loose pickup within SNATCH_RADIUS of `point` not already on its way somewhere.
 static func near(tree: SceneTree, point: Vector3, radius: float = SNATCH_RADIUS) -> Array[Pickup]:
 	var out: Array[Pickup] = []
-	for node in tree.get_nodes_in_group("pickups"):
+	for node in tree.get_nodes_in_group("pickups") + tree.get_nodes_in_group(Duck.GROUP):
 		var pickup := node as Pickup
 		if pickup == null or pickup._collected or pickup.is_carried():
 			continue

@@ -1,7 +1,7 @@
 class_name MapScreen
 extends Control
 
-## The whole map from overhead, opened with M.
+## The whole map from overhead, opened with M, or down on any pad's D-pad.
 ##
 ## It is a picture painted from the generated terrain rather than a second camera looking down:
 ## one pixel per tile, coloured by biome and shaded by height, with cliffs, water, pits, trees
@@ -19,6 +19,10 @@ const TREE := Color(0.1, 0.32, 0.16)
 const ROCK := Color(0.42, 0.42, 0.44)
 ## How much of the smaller window dimension the map fills.
 const FILL := 0.82
+
+## Whether the map is up. Read by each pane's DungeonMap, which shows that player's dungeon in
+## their own pane instead; with every local player down a dungeon this draws nothing at all.
+static var showing: bool = false
 
 var world: GameWorld
 
@@ -38,7 +42,20 @@ func setup(game_world: GameWorld) -> void:
 
 func toggle() -> void:
 	visible = not visible
+	showing = visible
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	showing = false
+
+
+## Whether anyone on this machine is somewhere the map of the world is the one to show.
+func _anyone_above() -> bool:
+	for pid in PlayerRegistry.local_pids():
+		if DungeonMap.mapped(PlayerRegistry.body_of(pid) as PlayerCharacter) == null:
+			return true
+	return false
 
 
 func _process(_delta: float) -> void:
@@ -103,7 +120,7 @@ func _drops(chunk: Chunk, x: int, z: int, level: int) -> bool:
 
 
 func _draw() -> void:
-	if _texture == null:
+	if _texture == null or not _anyone_above():
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), BACKDROP)
 	var edge := minf(size.x, size.y) * FILL
@@ -117,7 +134,7 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color.BLACK)
 	draw_string(font, rect.position + Vector2(0, -14), title,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.9, 0.6))
-	_text(font, Vector2(rect.end.x - 130, rect.end.y + 24), "M / Esc: close", 15,
+	_text(font, Vector2(rect.end.x - 130, rect.end.y + 24), "M / D-pad down: close", 15,
 			Color(0.75, 0.8, 0.8))
 
 	if world == null or not is_instance_valid(world):

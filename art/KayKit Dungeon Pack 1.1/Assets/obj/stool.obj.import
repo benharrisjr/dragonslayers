@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://5cgm8pp6qnoj"
+path="res://.godot/imported/stool.obj-600cf9c6f0507a634050c8443eb1d617.mesh"
+
+[deps]
+
+files=["res://.godot/imported/stool.obj-600cf9c6f0507a634050c8443eb1d617.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/stool.obj"
+dest_files=["res://.godot/imported/stool.obj-600cf9c6f0507a634050c8443eb1d617.mesh", "res://.godot/imported/stool.obj-600cf9c6f0507a634050c8443eb1d617.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

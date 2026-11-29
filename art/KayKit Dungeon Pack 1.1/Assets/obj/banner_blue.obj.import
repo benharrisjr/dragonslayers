@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://brqpuaylvhjkl"
+path="res://.godot/imported/banner_blue.obj-fab493390af6510d33f60b31b6d6bb11.mesh"
+
+[deps]
+
+files=["res://.godot/imported/banner_blue.obj-fab493390af6510d33f60b31b6d6bb11.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/banner_blue.obj"
+dest_files=["res://.godot/imported/banner_blue.obj-fab493390af6510d33f60b31b6d6bb11.mesh", "res://.godot/imported/banner_blue.obj-fab493390af6510d33f60b31b6d6bb11.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -25,6 +25,10 @@ signal wheel_toggled(open: bool)
 ## The wheel's pointer moved to another slice.
 signal wheel_changed
 signal shop_toggled(open: bool)
+## The party's purse was paid out of or into by this player's trading (the HUD shows it).
+signal purse_changed
+## Walked over a gem worth `amount` (the gold it added is the party's, see add_gold).
+signal gem_collected(amount: int)
 
 ## Falling costs a heart's worth of points. Enough to make ledges frightening, not enough to
 ## make a knockback into a pit a run-ender.
@@ -43,12 +47,11 @@ const JUMP_BUFFER := 0.14
 const MAGIC_REGEN_DELAY := 3.0
 const MAGIC_REGEN_RATE := 22.0
 
-## A raised shield stops anything arriving within 60 degrees of straight ahead.
-const BLOCK_ARC_DOT := 0.5
-## A blocked hit still shoves, just not far: enough to feel, not enough to clear a ledge.
-const BLOCK_KNOCKBACK := 0.33
-## Walking speed behind a raised shield, as a fraction of normal.
-const BLOCK_SPEED := 0.35
+## How far round a raised shield covers, how much of a blocked hit's shove gets through and how
+## fast its bearer walks are the shield's own (ItemDB.SHIELDS): the first stops anything within
+## 60 degrees of straight ahead, lets a third of the shove through, and slows to about a third.
+## How close something has to be to be hurt by striking a spiked shield.
+const SPIKE_REACH := 4.5
 ## The boots' dash: held, not tapped. Pressing it winds up from wherever you are to a sprint
 ## nearly twice walking pace, and you keep running as long as it is held -- steering with the
 ## stick, but turning wide, the way a sprinter does, rather than on the spot.
@@ -74,6 +77,8 @@ const LANTERN_ANIM := "general/Use_Item"
 ## How long a player set alight by a friend's lantern runs about, how often the panic changes
 ## its mind about which way to run, and how much faster than a walk it is.
 const ALIGHT_TIME := 3.0
+## How big the flames on a burning hero are drawn (Vfx.flame).
+const FLAME_SIZE := 1.0
 const PANIC_TURN_INTERVAL := 0.35
 const PANIC_SPEED := 1.35
 ## The power glove: how close a rock's side has to be, how a carried rock rides, and how it flies.
@@ -129,6 +134,8 @@ const BLOCK_ANIM := "melee/Melee_Blocking"
 ## A bow held drawn: what an archer shows while charging and while spinning through a volley.
 const BOW_AIM_ANIM := "ranged/Ranged_Bow_Aiming_Idle"
 const BOW_RELEASE_ANIM := "ranged/Ranged_Bow_Release"
+## How long after a charged attack goes off the hero keeps out what they drew for it.
+const DRAWN_TIME := 0.55
 ## Left standing about, a hero starts exercising: push-ups or sit-ups after FIDGET_AFTER seconds
 ## without moving or pressing anything, swapping between the two every so often.
 const FIDGET_AFTER := 8.0
@@ -185,8 +192,13 @@ var wheel_choice: StringName = &""
 ## opened it (it then closes when R is let go, not when a stick comes to rest).
 var _wheel_rest: float = 0.0
 var _wheel_by_keys: bool = false
-## The town shop's list is up. Like the gear panel, it stops only this player.
+## Talking to a keeper across their counter (Shop): which one is `shop`. Like the gear panel, it
+## stops only this player.
 var shop_open: bool = false
+var shop: Shop
+## How much of the bottom of this player's pane their ShopPanel is drawn over (0 to 1), which
+## the camera keeps the shelves above.
+var shop_covered: float = 0.0
 ## The hookshot while it is out, on every peer.
 var hook: Hookshot
 ## The boomerang this player has in the air, if any. One at a time.
@@ -199,6 +211,21 @@ var armor_level: int = 0
 ## Host: quarters of a point of damage the armour has let through but not yet taken. Health
 ## stays whole: half damage at level 1 means every second point lands, not half a point.
 var _armor_owed: int = 0
+## Which sword and which shield the hero carries (ItemDB.SWORDS, ItemDB.SHIELDS), from 0 for
+## the ones they started with. Raised by the upgrades on every machine, so everyone sees the
+## same blade in the same hand.
+## How many upgrades the hero's weapon and their other hand have had (ItemDB.ARMS).
+var weapon_level: int = 0
+var off_hand_level: int = 0
+## Whether the arms shown are the ones for a charged attack (an open book, a drawn crossbow),
+## and until when one that has been let go keeps them out.
+var _arms_drawn: bool = false
+var _drawn_until: float = 0.0
+## The Barbarian's mug, on every peer: seconds left of the rush a drink gives, and seconds until
+## the mug is full again. The host reads the first to decide what a hit does.
+var _mug_left: float = 0.0
+var _mug_cooldown: float = 0.0
+var _mug_froth: CPUParticles3D
 ## Seconds left of being stunned (by a boomerang). Kept on every peer: the owner stops reading
 ## the controls, and the host refuses a swing from someone who is reeling.
 var _stun_left: float = 0.0
@@ -220,6 +247,8 @@ var _safe_timer: float = 0.0
 var _dive_left: float = 0.0
 ## Seconds before another door can be used: no bouncing straight back through.
 var _door_guard: float = 0.0
+## Whether this player has stood clear of every doorway since last going through one.
+var _door_clear: bool = true
 var _dashing: bool = false
 var _dash_speed: float = 0.0
 var _dash_cooldown: float = 0.0
@@ -234,7 +263,7 @@ var _fan_cooldown: float = 0.0
 var _alight_left: float = 0.0
 var _panic_direction: Vector3 = Vector3.ZERO
 var _panic_turn: float = 0.0
-var _flames: MeshInstance3D
+var _flames: Node3D
 
 
 func configure(player_pid: int, data: ArchetypeData) -> void:
@@ -260,6 +289,7 @@ func configure(player_pid: int, data: ArchetypeData) -> void:
 	visual.name = "Visual"
 	add_child(visual)
 	visual.build(data.model_path, data.weapon_paths)
+	_show_arms()
 	visual.set_loop(data.idle_anim)
 
 	targeting = TargetingService.new()
@@ -289,6 +319,28 @@ func slot() -> int:
 
 func abilities() -> Array[AbilityData]:
 	return archetype.abilities if archetype != null else [] as Array[AbilityData]
+
+
+## The hero's weapon attack, as the weapon they have now makes it.
+func basic_attack() -> AbilityData:
+	if archetype == null:
+		return null
+	return AbilityDB.for_arms(archetype.basic_attack, weapon_level, off_hand_level)
+
+
+func charged_attack() -> AbilityData:
+	if archetype == null:
+		return null
+	return AbilityDB.for_arms(archetype.charged_attack, weapon_level, off_hand_level)
+
+
+## What is in the hero's other hand now, and so how their shield blocks if it is one.
+func off_hand() -> Dictionary:
+	return ItemDB.off_hand_of(archetype.id if archetype != null else &"knight", off_hand_level)
+
+
+func weapon() -> Dictionary:
+	return ItemDB.weapon_of(archetype.id if archetype != null else &"knight", weapon_level)
 
 
 func _physics_process(delta: float) -> void:
@@ -323,6 +375,7 @@ func _physics_process(delta: float) -> void:
 func _read_actions() -> void:
 	if _input == null:
 		return
+	_walk_through_doors()
 	if is_alight():
 		## On fire: no gear, no panel, no plan.
 		blocking = false
@@ -335,9 +388,12 @@ func _read_actions() -> void:
 		blocking = false
 		return
 	if shop_open:
-		## The shop panel reads the buttons to buy with; the two that opened it close it.
+		## The shop panel reads the buttons to buy with; the two that opened it close it, and so
+		## does being knocked away from the counter.
 		blocking = false
-		if _input.interact_pressed() or _input.inventory_pressed():
+		if _input.interact_pressed() or _input.inventory_pressed() or _input.dash_pressed() \
+				or not is_instance_valid(shop) \
+				or shop.talk_position().distance_to(global_position) > Shop.TALK_REACH + 2.0:
 			set_shop_open(false)
 		return
 	if not inventory_open and _steer_wheel():
@@ -379,6 +435,9 @@ func _read_actions() -> void:
 					charge_step(get_physics_process_delta_time(), _input.item_held(slot))
 			ItemDB.SHIELD:
 				shield_held = shield_held or _input.item_held(slot)
+			ItemDB.MUG:
+				if _input.item_pressed(slot):
+					drink()
 			ItemDB.HOOKSHOT:
 				if _input.item_pressed(slot):
 					fire_hookshot()
@@ -463,10 +522,13 @@ func _move(delta: float) -> void:
 		## platforming feel deliberate rather than floaty.
 		velocity.y -= gravity() * 1.4 * delta
 
-	var target_speed := archetype.move_speed * (BLOCK_SPEED if blocking else 1.0) \
+	var target_speed := archetype.move_speed \
+			* (float(off_hand().get("speed", 1.0)) if blocking else 1.0) \
 			* (CHARGE_SPEED if charge_level > 0.0 else 1.0) * (RAFT_SPEED if is_rafting() else 1.0)
 	if carried != null:
 		target_speed *= CARRY_SPEED
+	if is_buzzed():
+		target_speed *= ItemDB.MUG_SPEED
 	if is_alight():
 		target_speed *= PANIC_SPEED
 	if swimming:
@@ -659,7 +721,7 @@ func respawn_at(position: Vector3) -> void:
 func use_ability(index: int) -> bool:
 	if is_dead or archetype == null or visual.is_acting() or is_alight():
 		return false
-	var ability := archetype.basic_attack if index < 0 else abilities()[index] \
+	var ability := basic_attack() if index < 0 else abilities()[index] \
 			if index < abilities().size() else null
 	if ability == null:
 		return false
@@ -680,7 +742,7 @@ func use_charged_attack() -> bool:
 	if is_dead or archetype == null or archetype.charged_attack == null or is_alight() \
 			or is_stunned():
 		return false
-	var ability := archetype.charged_attack
+	var ability := charged_attack()
 	if _cooldowns.get(ability.id, 0.0) > 0.0:
 		return false
 	visual.stop_action()
@@ -724,7 +786,7 @@ func _perform(ability: AbilityData) -> void:
 
 
 func _ability_sound(ability: AbilityData) -> StringName:
-	match ability.id:
+	match AbilityDB.base_id(ability.id):
 		&"sword_spin", &"axe_spin":
 			return &"spin"
 		&"knife_flurry", &"arrow_flurry":
@@ -766,6 +828,11 @@ func _show_ability(ability_id: String, aim: Vector3) -> void:
 
 ## The swing's arc trail, timed to land with the wind-up and drawn across the attack's real reach.
 func _show_slash(ability: AbilityData, aim: Vector3) -> void:
+	if archetype != null and archetype.charged_attack != null \
+			and AbilityDB.base_id(ability.id) == archetype.charged_attack.id:
+		_drawn_until = _now() + ability.wind_up + DRAWN_TIME \
+				+ ability.projectile_interval * ability.projectile_count
+		_update_drawn_arms()
 	if ability.shape == AbilityData.Shape.PROJECTILE and ability.projectile_interval > 0.0:
 		_spin_volley(ability)
 		return
@@ -840,10 +907,11 @@ func _tick_cooldowns(delta: float) -> void:
 	_bomb_cooldown = maxf(0.0, _bomb_cooldown - delta)
 	_door_guard = maxf(0.0, _door_guard - delta)
 	_stun_left = maxf(0.0, _stun_left - delta)
+	_tick_mug(delta)
 	if _alight_left > 0.0:
 		_alight_left = maxf(0.0, _alight_left - delta)
 		if _alight_left <= 0.0 and _flames != null:
-			_flames.visible = false
+			Vfx.set_burning(_flames, false)
 	for id: StringName in _cooldowns.keys():
 		var remaining: float = _cooldowns[id] - delta
 		if remaining <= 0.0:
@@ -861,6 +929,7 @@ func cooldown_fraction(ability: AbilityData) -> float:
 func add_gold(amount: int) -> void:
 	gold_collected += amount
 	GameState.gold += amount
+	gem_collected.emit(amount)
 
 
 ## Opens the nearest chest in reach. Deliberately a separate button from attack: swinging a
@@ -880,12 +949,7 @@ func _interact() -> void:
 	if best != null:
 		best.try_open(self)
 	elif Shop.in_reach(get_tree(), global_position) != null:
-		set_shop_open(true)
-	elif Dungeon.near_exit(get_tree(), global_position) != null:
-		leave_dungeon(Dungeon.near_exit(get_tree(), global_position))
-	elif DungeonEntrance.near_door(get_tree(), global_position) != null:
-		enter_dungeon(Dungeon.by_id(get_tree(), DungeonEntrance.near_door(get_tree(),
-				global_position).dungeon_id))
+		set_shop_open(true, Shop.in_reach(get_tree(), global_position))
 	else:
 		## Nothing else to do here: pick up the crate in front, if there is one.
 		lift_crate()
@@ -900,6 +964,28 @@ func enter_dungeon(dungeon: Dungeon) -> bool:
 		return false
 	_go_through_door(dungeon.entry_position())
 	return true
+
+
+## Owner side: every door is gone through by walking into it -- the ways into the dungeons and
+## the caves, and the way back out of each. Having come through one, a player has to step clear
+## of every doorway before any will take them again, so arriving beside the way back does not
+## send them straight through it.
+func _walk_through_doors() -> void:
+	if is_dead:
+		return
+	var out := Dungeon.near_exit(get_tree(), global_position)
+	var into: DungeonEntrance = null
+	if out == null and Dungeon.containing(get_tree(), global_position) == null:
+		into = DungeonEntrance.walked_into(get_tree(), global_position)
+	if out == null and into == null:
+		_door_clear = true
+		return
+	if not _door_clear or _door_guard > 0.0:
+		return
+	if out != null:
+		leave_dungeon(out)
+	else:
+		enter_dungeon(Dungeon.by_id(get_tree(), into.dungeon_id))
 
 
 ## Owner side: back up and out, in front of the way in.
@@ -923,6 +1009,7 @@ func _go_through_door(to: Vector3) -> void:
 	## Somewhere safe to come back to after a fall, from the very first step through.
 	_safe_position = to
 	_door_guard = DOOR_GUARD
+	_door_clear = false
 
 
 # --- reactions --------------------------------------------------------------------------------
@@ -1039,6 +1126,7 @@ func fidget_step(delta: float, busy: bool) -> void:
 func _on_died() -> void:
 	fidget_step(0.0, true)
 	cancel_charge()
+	_sober_up()
 	if archetype != null and visual != null:
 		visual.play_death(archetype.death_anim)
 	blocking = false
@@ -1047,7 +1135,7 @@ func _on_died() -> void:
 	set_wheel_open(false)
 	_alight_left = 0.0
 	if _flames != null:
-		_flames.visible = false
+		Vfx.set_burning(_flames, false)
 	if hook != null:
 		hook.retract()
 	## Runs on every peer, so the rock comes down everywhere.
@@ -1087,7 +1175,7 @@ func _spin_volley(ability: AbilityData) -> void:
 	tween.tween_property(visual, "rotation:y", TAU, spin).from(0.0)
 	tween.tween_callback(func() -> void:
 		visual.rotation.y = 0.0
-		visual.play_action(BOW_RELEASE_ANIM, 1.6))
+		visual.play_action(String(weapon().get("release", BOW_RELEASE_ANIM)), 1.6))
 
 
 static func _now() -> float:
@@ -1101,11 +1189,9 @@ func _draws_bow() -> bool:
 
 
 func _update_animation() -> void:
-	if _flames != null and _flames.visible:
-		var flicker := 0.85 + 0.25 * sin(Time.get_ticks_msec() * 0.03)
-		_flames.scale = Vector3(flicker, 0.9 + 0.3 * sin(Time.get_ticks_msec() * 0.021), flicker)
 	if visual == null or archetype == null or is_dead:
 		return
+	_update_drawn_arms()
 	if not is_on_floor():
 		visual.set_loop(archetype.jump_anim)
 		return
@@ -1113,7 +1199,11 @@ func _update_animation() -> void:
 		visual.set_loop(BLOCK_ANIM)
 		return
 	if _draws_bow() and (charge_level > 0.0 or _now() < _volley_until):
-		visual.set_loop(BOW_AIM_ANIM)
+		visual.set_loop(String(weapon().get("aim", BOW_AIM_ANIM)))
+		return
+	## Likewise whoever draws something to aim for theirs: the Thief's hand crossbow.
+	if charge_level > 0.0 and off_hand().has("aim"):
+		visual.set_loop(String(off_hand()["aim"]))
 		return
 	var planar := Vector2(velocity.x, velocity.z).length()
 	if fidget > 0 and fidget < FIDGETS.size() and planar <= 1.0:
@@ -1140,6 +1230,12 @@ func add_item(id: StringName) -> bool:
 	if id == ItemDB.ARMOR:
 		set_armor_level(armor_level + 1)
 		return true
+	if id == ItemDB.SWORD_UP:
+		set_weapon_level(weapon_level + 1)
+		return true
+	if id == ItemDB.SHIELD_UP:
+		set_off_hand_level(off_hand_level + 1)
+		return true
 	if ItemDB.is_consumable(id):
 		## A heart container is not carried: it makes the bar a heart longer and fills it.
 		max_health += POINTS_PER_HEART
@@ -1152,7 +1248,7 @@ func add_item(id: StringName) -> bool:
 	## there until it is chosen.
 	if ItemDB.is_weapon(id):
 		hotkeys[ItemDB.SLOT_SWORD] = id
-	elif id == ItemDB.SHIELD:
+	elif id == ItemDB.SHIELD or (id == ItemDB.MUG and hotkeys[ItemDB.SLOT_SHIELD] == &""):
 		hotkeys[ItemDB.SLOT_SHIELD] = id
 	elif ItemDB.is_usable(id) and hotkeys[ItemDB.SLOT_USABLE] == &"":
 		hotkeys[ItemDB.SLOT_USABLE] = id
@@ -1167,6 +1263,12 @@ func can_take(id: StringName) -> bool:
 		return false
 	if id == ItemDB.ARMOR:
 		return armor_level < ItemDB.MAX_ARMOR
+	## Each hero's lines are as long as they are: the Knight has two better swords to find, the
+	## rest one better weapon each.
+	if id == ItemDB.SWORD_UP:
+		return archetype != null and weapon_level < ItemDB.max_weapon(archetype.id)
+	if id == ItemDB.SHIELD_UP:
+		return archetype != null and off_hand_level < ItemDB.max_off_hand(archetype.id)
 	if ItemDB.is_consumable(id):
 		return max_hearts() < ItemDB.MAX_HEARTS
 	return not gear.has(id)
@@ -1282,11 +1384,23 @@ func _steer_wheel() -> bool:
 	return true
 
 
-func set_shop_open(open: bool) -> void:
+## Starts or stops talking to the keeper of `at` (which one, when starting).
+func set_shop_open(open: bool, at: Shop = null) -> void:
+	if open and at == null:
+		at = Shop.in_reach(get_tree(), global_position)
+	open = open and at != null
 	if shop_open == open:
 		return
+	if open:
+		shop = at
+		shop.greet()
+		velocity = Vector3(0.0, velocity.y, 0.0)
 	shop_open = open
 	shop_toggled.emit(open)
+	if not open:
+		if is_instance_valid(shop):
+			shop.release(self)
+		shop = null
 
 
 ## A panel of this player's own is up and has the buttons.
@@ -1298,7 +1412,7 @@ func menu_open() -> bool:
 func item_ready(id: StringName) -> bool:
 	match id:
 		ItemDB.SWORD, ItemDB.AXE, ItemDB.DAGGER, ItemDB.STAFF, ItemDB.BOW:
-			return cooldown_fraction(archetype.basic_attack) <= 0.0
+			return cooldown_fraction(basic_attack()) <= 0.0
 		ItemDB.HOOKSHOT:
 			return hook == null and _hook_cooldown <= 0.0
 		ItemDB.BOOMERANG:
@@ -1313,6 +1427,8 @@ func item_ready(id: StringName) -> bool:
 			return _net_cooldown <= 0.0
 		ItemDB.FAN:
 			return _fan_cooldown <= 0.0
+		ItemDB.MUG:
+			return _mug_cooldown <= 0.0
 		ItemDB.BOMB:
 			return (bomb == null or not is_instance_valid(bomb)) and _bomb_cooldown <= 0.0
 	return true
@@ -1349,7 +1465,12 @@ func take_damage(amount: int, from_position: Vector3, knockback: float,
 		knockback_lift: float) -> void:
 	if blocking and blocks_from(from_position):
 		amount = 0
-		knockback *= BLOCK_KNOCKBACK
+		knockback *= float(off_hand().get("shove", 1.0))
+		if off_hand().get("spikes", false):
+			_spike(from_position)
+	## The drink that makes the Barbarian's blows heavier does the same for the ones they take.
+	if amount > 0 and is_buzzed():
+		amount += ItemDB.MUG_HURT
 	amount = armored(amount)
 	super.take_damage(amount, from_position, knockback, knockback_lift)
 
@@ -1364,6 +1485,153 @@ func armored(amount: int) -> int:
 	var taken := _armor_owed / 4
 	_armor_owed %= 4
 	return taken
+
+
+## Host: a blow from `from_position` has landed on a spiked shield. Whatever threw it from close
+## by takes a point and is thrown back.
+func _spike(from_position: Vector3) -> void:
+	for node in get_tree().get_nodes_in_group("monsters"):
+		var attacker := node as Combatant
+		if attacker == null or attacker.is_dead:
+			continue
+		if attacker.global_position.distance_to(from_position) < 1.0 \
+				and attacker.global_position.distance_to(global_position) < SPIKE_REACH:
+			attacker.take_damage(1, global_position, 9.0, 0.3)
+
+
+func set_weapon_level(level: int) -> void:
+	weapon_level = clampi(level, 0, ItemDB.max_weapon(archetype.id) if archetype != null else 0)
+	_show_arms()
+	gear_changed.emit()
+
+
+func set_off_hand_level(level: int) -> void:
+	off_hand_level = clampi(level, 0, ItemDB.max_off_hand(archetype.id) if archetype != null else 0)
+	## Some of what goes in the other hand is gear in its own right: the Barbarian's mug is
+	## drunk from with the second button.
+	var granted: StringName = off_hand().get("grants", &"")
+	if granted != &"":
+		if not has_item(granted):
+			add_item(granted)
+		## It has the second button, whatever an older save left there.
+		if not archetype.starting_gear.has(hotkeys[ItemDB.SLOT_SHIELD]):
+			hotkeys[ItemDB.SLOT_SHIELD] = granted
+	_show_arms()
+	gear_changed.emit()
+
+
+## Puts what the hero's levels say in their hands, in place of what was there. It hangs off the
+## same hand slots, so every clip -- swing, spin, block -- carries it as it did the old.
+func _show_arms() -> void:
+	if visual == null or archetype == null:
+		return
+	var held := ItemDB.held(archetype.id, weapon_level, off_hand_level, _arms_drawn,
+			_mug_cooldown > 0.0)
+	var offsets := {}
+	for bone: String in held:
+		offsets[bone] = ItemDB.held_offset(archetype.id, bone)
+	visual.set_arms(held, offsets)
+	var parts := ItemDB.parts(archetype.id, off_hand_level)
+	for part: String in parts:
+		visual.set_part_shown(part, parts[part])
+
+
+## A charged attack is held and let go with other things in hand for some: the Mage's book
+## falls open, the Thief draws the crossbow. Each machine sees the charge build only for its
+## own heroes, but all of them see the attack go off (_show_slash).
+func _update_drawn_arms() -> void:
+	var drawn := charge_level > 0.0 or _now() < _drawn_until
+	if drawn != _arms_drawn:
+		_arms_drawn = drawn
+		_show_arms()
+
+
+# --- mug --------------------------------------------------------------------------------------
+
+## Whether a drink from the mug is still at work: faster, hitting harder, and hurt more.
+func is_buzzed() -> bool:
+	return _mug_left > 0.0
+
+
+func damage_bonus() -> int:
+	return ItemDB.MUG_DAMAGE if is_buzzed() else 0
+
+
+## Owner side: drains the mug. Everyone is told, since everyone shows it and the host scores it.
+func drink() -> bool:
+	if not has_item(ItemDB.MUG) or _mug_cooldown > 0.0 or is_dead or hook != null \
+			or is_alight() or knockback_time > 0.0 or visual.is_acting() or is_stunned() \
+			or carried != null:
+		return false
+	if NetworkManager.is_networked():
+		_net_drink.rpc()
+	else:
+		_net_drink()
+	return true
+
+
+@rpc("authority", "call_local", "reliable")
+func _net_drink() -> void:
+	_mug_left = ItemDB.MUG_TIME
+	_mug_cooldown = ItemDB.MUG_REFILL
+	if visual != null:
+		visual.play_action(LANTERN_ANIM, 1.6)
+	GameSfx.play_at(&"drink", global_position)
+	_show_arms()
+	_show_froth(true)
+	gear_changed.emit()
+
+
+func _tick_mug(delta: float) -> void:
+	if _mug_left > 0.0:
+		_mug_left = maxf(0.0, _mug_left - delta)
+		if _mug_left <= 0.0:
+			_show_froth(false)
+	if _mug_cooldown > 0.0:
+		_mug_cooldown = maxf(0.0, _mug_cooldown - delta)
+		if _mug_cooldown <= 0.0:
+			## Full again.
+			_show_arms()
+
+
+## A drink wears off with whoever drank it.
+func _sober_up() -> void:
+	_mug_left = 0.0
+	_show_froth(false)
+
+
+## Froth rising off a hero who has had a drink, so everyone can see who is hitting harder.
+func _show_froth(on: bool) -> void:
+	if _mug_froth == null:
+		if not on:
+			return
+		_mug_froth = CPUParticles3D.new()
+		_mug_froth.name = "Froth"
+		var bubble := SphereMesh.new()
+		bubble.radius = 0.06
+		bubble.height = 0.12
+		bubble.radial_segments = 6
+		bubble.rings = 3
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(1.0, 0.86, 0.5)
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bubble.material = material
+		_mug_froth.mesh = bubble
+		_mug_froth.amount = 10
+		_mug_froth.lifetime = 0.9
+		_mug_froth.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		_mug_froth.emission_sphere_radius = 0.35
+		_mug_froth.direction = Vector3.UP
+		_mug_froth.spread = 20.0
+		_mug_froth.gravity = Vector3.ZERO
+		_mug_froth.initial_velocity_min = 0.6
+		_mug_froth.initial_velocity_max = 1.1
+		_mug_froth.scale_amount_min = 0.5
+		_mug_froth.scale_amount_max = 1.0
+		_mug_froth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mug_froth.position = Vector3(0.0, 1.5, 0.0)
+		add_child(_mug_froth)
+	_mug_froth.emitting = on
 
 
 func set_armor_level(level: int) -> void:
@@ -1386,6 +1654,7 @@ func save_state() -> Dictionary:
 		keys.append(String(id))
 	return {
 		"gear": held, "hotkeys": keys, "max_health": max_health, "armor_level": armor_level,
+		"sword_level": weapon_level, "shield_level": off_hand_level,
 		"bugs": bugs, "gold_collected": gold_collected,
 	}
 
@@ -1417,6 +1686,9 @@ func restore_state(state: Dictionary) -> void:
 	bugs = maxi(int(state.get("bugs", 0)), 0)
 	gold_collected = maxi(int(state.get("gold_collected", 0)), 0)
 	set_armor_level(int(state.get("armor_level", 0)))
+	## Saved under the names from when only the Knight had any.
+	set_weapon_level(int(state.get("sword_level", 0)))
+	set_off_hand_level(int(state.get("shield_level", 0)))
 	health_changed.emit(health, max_health)
 	gear_changed.emit()
 
@@ -1427,7 +1699,7 @@ func blocks_from(from_position: Vector3) -> bool:
 	toward.y = 0.0
 	if toward.length_squared() < 0.01:
 		return false
-	return facing().dot(toward.normalized()) >= BLOCK_ARC_DOT
+	return facing().dot(toward.normalized()) >= float(off_hand().get("arc_dot", 2.0))
 
 
 # --- boots ------------------------------------------------------------------------------------
@@ -1534,21 +1806,15 @@ func _net_set_alight(seconds: float) -> void:
 	_let_go_of_rock()
 	if _flames == null:
 		_flames = _build_flames()
-	_flames.visible = true
+	if not _flames.visible:
+		Vfx.set_burning(_flames, true)
 
 
-## A flickering cone of flame over the body, so everyone can see who is on fire.
-func _build_flames() -> MeshInstance3D:
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.5
-	cone.height = 1.5
-	cone.radial_segments = 8
-	var flames := MeshInstance3D.new()
-	flames.mesh = cone
-	flames.material_override = FirePatch.shared_material()
-	flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flames.position.y = 1.3
+## Flames licking up round the body (Vfx.flame), so everyone can see who is on fire.
+func _build_flames() -> Node3D:
+	var flames := Vfx.flame(FLAME_SIZE)
+	flames.name = "Flames"
+	flames.position.y = 0.7
 	add_child(flames)
 	return flames
 
@@ -1926,11 +2192,11 @@ func gust_targets(origin: Vector3, aim: Vector3) -> Array[Combatant]:
 
 # --- shop -------------------------------------------------------------------------------------
 
-## Whether this player could buy `id` right now: the shop sells it, they have the bugs, and
-## they have a use for it.
+## Whether this player could buy `id` right now: somebody sells it, the party has the gems, and
+## this player has a use for it.
 func can_buy(id: StringName) -> bool:
 	var cost := ItemDB.price(id)
-	return cost >= 0 and bugs >= cost and can_take(id)
+	return cost >= 0 and GameState.gold >= cost and can_take(id)
 
 
 func buy(id: StringName) -> bool:
@@ -1945,14 +2211,42 @@ func buy(id: StringName) -> bool:
 	return true
 
 
+## Every machine: the party's purse pays, and this player has the thing.
 @rpc("authority", "call_local", "reliable")
 func _net_bought(number: int) -> void:
 	if number < 0 or number >= ItemDB.ORDER.size():
 		return
 	var id := ItemDB.ORDER[number]
-	bugs = maxi(0, bugs - maxi(0, ItemDB.price(id)))
+	GameState.gold -= maxi(0, ItemDB.price(id))
 	add_item(id)
 	gear_changed.emit()
+	purse_changed.emit()
+	GameSfx.play_at(&"buy", global_position)
+
+
+## Sells `count` of this player's bugs to the Bug Collector (all of them if there are fewer),
+## for ItemDB.BUG_VALUE gems each into the party's purse. False if there are none to sell.
+func sell_bugs(count: int) -> bool:
+	count = mini(count, bugs)
+	if count <= 0:
+		GameSfx.play(&"deny")
+		return false
+	if NetworkManager.is_networked():
+		_net_sold_bugs.rpc(count)
+	else:
+		_net_sold_bugs(count)
+	return true
+
+
+@rpc("authority", "call_local", "reliable")
+func _net_sold_bugs(count: int) -> void:
+	count = clampi(count, 0, bugs)
+	if count <= 0:
+		return
+	bugs -= count
+	add_gold(count * ItemDB.BUG_VALUE)
+	gear_changed.emit()
+	purse_changed.emit()
 	GameSfx.play_at(&"buy", global_position)
 
 

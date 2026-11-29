@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b7xsqruxlrnfp"
+path="res://.godot/imported/token_blue.obj-bb1f65b90a64b1c4cab29e57081522dc.mesh"
+
+[deps]
+
+files=["res://.godot/imported/token_blue.obj-bb1f65b90a64b1c4cab29e57081522dc.mesh"]
+
+source_file="res://art/KayKit Board Game Bits 1.0/Assets/obj/token_blue.obj"
+dest_files=["res://.godot/imported/token_blue.obj-bb1f65b90a64b1c4cab29e57081522dc.mesh", "res://.godot/imported/token_blue.obj-bb1f65b90a64b1c4cab29e57081522dc.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

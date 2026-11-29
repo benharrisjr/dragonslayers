@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
+#include "res://scripts/visual/painted.gdshaderinc"
 
 // An ordinary material drawn in comic tones (comic.gdshaderinc). ComicLook fills it in from the
 // StandardMaterial3D it stands in for.
@@ -13,7 +14,7 @@ uniform vec2 uv_offset = vec2(0.0);
 
 void fragment() {
 	vec3 colour = texture(albedo_texture, UV * uv_scale + uv_offset).rgb * albedo_color.rgb;
-	ALBEDO = use_vertex_color ? colour * COLOR.rgb : colour;
+	ALBEDO = use_vertex_color ? colour * painted(COLOR.rgb) : colour;
 	EMISSION = emission_color;
 	ROUGHNESS = 1.0;
 }

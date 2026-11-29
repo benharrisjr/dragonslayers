@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://51np4o7jdm8u"
+path="res://.godot/imported/snowman_B.obj-3269d1841fa6f34b836faab2e0cad98c.mesh"
+
+[deps]
+
+files=["res://.godot/imported/snowman_B.obj-3269d1841fa6f34b836faab2e0cad98c.mesh"]
+
+source_file="res://art/KayKit Holiday Bits 1.0/Assets/obj/snowman_B.obj"
+dest_files=["res://.godot/imported/snowman_B.obj-3269d1841fa6f34b836faab2e0cad98c.mesh", "res://.godot/imported/snowman_B.obj-3269d1841fa6f34b836faab2e0cad98c.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

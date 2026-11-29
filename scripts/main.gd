@@ -11,7 +11,21 @@ extends Node
 ## machines in a lobby" and "four machines in the same 256 m map".
 
 const HOST_START_DELAY := 0.6
+## The loading screen stays up over a new match until this many frames in a row have each taken
+## less than WARM_FRAME_MS (every shader the first view needs has been compiled), or WARM_LIMIT
+## seconds have gone by.
+## Milliseconds of world-building between frames under the loading screen.
+const BUILD_BUDGET_MS := 30.0
+const WARM_FRAMES := 4
+const WARM_FRAME_MS := 60.0
+const WARM_LIMIT := 6.0
 
+## A match is built and on screen, with the loading screen about to lift. The diagnostics that
+## need a finished world wait for this rather than NetworkManager.match_started, which is the
+## moment the building starts.
+signal match_ready(world_seed: int)
+
+## The match's world, once it is built. Null in the lobby and while a world is being built.
 var world: GameWorld
 var split_screen: SplitScreen
 var lobby: LobbyScreen
@@ -21,6 +35,17 @@ var map_screen: MapScreen
 ## Proximity voice chat. Always present, at the same path on every machine, and idle offline.
 var voice: VoiceChat
 var options: OptionsScreen
+## Up while a world is built over several frames, and until its first frames have been drawn.
+var loading: LoadingScreen
+
+## The world being built over several frames, until it is `world`.
+var _building: GameWorld
+## Counts the matches started, so that a build that was overtaken (the players left, or another
+## match began) knows not to carry on when it gets its turn again.
+var _match_serial: int = 0
+## Set by the command-line diagnostics, which time things from the moment they start and expect
+## the world to be there within one frame: they get the build all at once, as it always was.
+var _build_at_once: bool = false
 
 ## The frame the pause menu last opened or closed on. One Start press can arrive twice -- once
 ## raw, once as the template's routed action -- and must not open the menu and shut it again.
@@ -33,7 +58,10 @@ func _ready() -> void:
 	PlayerInput.enabled = true
 	PlayerBindings.reapply()
 	## Rendered now rather than on first use, so the first sword swing does not hitch.
+	var sfx_began := Time.get_ticks_usec()
 	GameSfx.register()
+	if LoadTimer.enabled:
+		print("[load] sound effects rendered in %.0f ms" % ((Time.get_ticks_usec() - sfx_began) / 1000.0))
 	voice = VoiceChat.new()
 	voice.name = "VoiceChat"
 	add_child(voice)
@@ -69,6 +97,31 @@ func _handle_command_line() -> void:
 	var slots := int(args.get("slots", "1"))
 	## `--season=winter` plays every match in that season rather than the one the seed rolls.
 	Season.forced = Season.from_name(String(args.get("season", "")))
+	for tool: String in ["netcheck", "perf", "perf-parts", "capture", "jitter", "playtest"]:
+		_build_at_once = _build_at_once or args.has(tool)
+	if args.has("behind"):
+		## `--behind`: the camera starts behind the back rather than overhead.
+		match_ready.connect(func(_seed: int) -> void:
+			(func() -> void:
+				for rig in split_screen.cameras:
+					(rig as PlayerCamera).snap_to(PlayerCamera.Preset.BEHIND)).call_deferred(),
+			CONNECT_ONE_SHOT)
+	## The picture's finish (PostProcess), for trying other settings.
+	if args.has("saturation"):
+		PostProcess.saturation = float(args["saturation"])
+	if args.has("temperature"):
+		PostProcess.temperature = float(args["temperature"])
+	if args.has("no-dof"):
+		PostProcess.depth_of_field = false
+	if args.has("no-flare"):
+		PostProcess.lens_flare = false
+	if args.has("no-weather"):
+		Weather.enabled = false
+	## `--ducks`: the first rubber duck comes down the river within a few seconds.
+	RiverDucks.soon = args.has("ducks")
+	## `--snow=0.2` holds winter's snow at that intensity (0 to 1) rather than letting it swing.
+	if args.has("snow"):
+		Weather.pinned = clampf(float(args["snow"]), 0.0, 1.0)
 	## `--no-comic` draws everything without the comic cel shading.
 	if not args.has("no-comic"):
 		ComicLook.start(self)
@@ -93,11 +146,11 @@ func _handle_command_line() -> void:
 	if args.has("goto"):
 		## Debug teleport, mostly for looking at the mountain without walking there. Deferred
 		## until the world exists, since that is what it needs to aim at.
-		NetworkManager.match_started.connect(func(_seed: int) -> void:
+		match_ready.connect(func(_seed: int) -> void:
 			_goto.call_deferred(args["goto"]), CONNECT_ONE_SHOT)
 	if args.has("give"):
 		## `--give=lantern,raft`: every local hero starts with these.
-		NetworkManager.match_started.connect(func(_seed: int) -> void:
+		match_ready.connect(func(_seed: int) -> void:
 			(func() -> void:
 				for pid in PlayerRegistry.local_pids():
 					for item in String(args["give"]).split(",", false):
@@ -105,7 +158,7 @@ func _handle_command_line() -> void:
 			CONNECT_ONE_SHOT)
 	if args.has("reveal-entrances"):
 		## Opens every hidden dungeon entrance as soon as the world is up, to look at them open.
-		NetworkManager.match_started.connect(func(_seed: int) -> void:
+		match_ready.connect(func(_seed: int) -> void:
 			(func() -> void:
 				for entrance in DungeonEntrance.all(get_tree()):
 					entrance.reveal_quietly()).call_deferred(), CONNECT_ONE_SHOT)
@@ -117,8 +170,10 @@ func _handle_command_line() -> void:
 		check.report_delay = maxf(2.0, float(args["netcheck"]))
 		add_child(check)
 
-	if args.has("perf"):
+	if args.has("perf") or args.has("perf-parts"):
 		var probe := PerfProbe.new()
+		probe.process_mode = Node.PROCESS_MODE_ALWAYS
+		probe.parts = args.has("perf-parts")
 		probe.name = "PerfProbe"
 		add_child(probe)
 
@@ -136,7 +191,19 @@ func _handle_command_line() -> void:
 		capture.map = args.has("capture-map")
 		capture.shop = args.has("capture-shop")
 		capture.look_only = args.get("capture-shop", "") == "look"
+		capture.shop_view = args.get("capture-shop", "")
 		capture.rock = args.has("capture-rock")
+		capture.tree = args.has("capture-tree")
+		capture.cave = args.has("capture-cave")
+		capture.yard = args.has("capture-yard")
+		capture.yard_view = String(args.get("capture-yard", ""))
+		capture.room_view = String(args.get("capture-room", ""))
+		capture.gems = args.has("capture-gems")
+		capture.wind_view = args.has("capture-wind")
+		capture.sun_view = args.has("capture-sun")
+		capture.cave_view = String(args.get("capture-cave", ""))
+		capture.arms = args.has("capture-arms")
+		capture.arms_view = String(args.get("capture-arms", ""))
 		capture.lobby = args.has("capture-lobby")
 		capture.lobby_view = String(args.get("capture-lobby", ""))
 		capture.walk = args.has("capture-walk")
@@ -181,12 +248,25 @@ func _goto(destination: String) -> void:
 	if world == null:
 		return
 	var at := Vector3.ZERO
+	## `cave:N` is in front of the Nth door in a cliff, `caveroom:N` inside the room behind it.
+	## Either prints what every door leads to.
+	if destination.begins_with("cave"):
+		for index in world.caves.size():
+			var door := DungeonEntrance.for_dungeon(get_tree(), world.caves[index].dungeon_id)
+			print("cave %d: %s, %s%s" % [index, world.caves[index].dungeon_id,
+					world.caves[index].display_name, " (cracked)" if door.secret else ""])
+		var which := int(destination.get_slice(":", 1))
+		if which >= world.caves.size():
+			return
+		destination = ("dungeon:" if destination.begins_with("caveroom") else "entrance:") \
+				+ String(world.caves[which].dungeon_id)
 	if destination.begins_with("entrance:"):
 		## In front of a dungeon's way in, looking at it.
 		var entrance := DungeonEntrance.for_dungeon(get_tree(), StringName(destination.get_slice(":", 1)))
 		if entrance == null:
 			return
-		at = entrance.global_position + entrance.global_basis.z * 9.0 + Vector3.UP * 1.0
+		at = entrance.global_position + entrance.global_basis.z \
+				* (4.5 if entrance.kind == DungeonEntrance.Kind.CAVE else 9.0) + Vector3.UP * 1.0
 		if entrance.kind == DungeonEntrance.Kind.LAKE:
 			at = entrance.exit_position() + Vector3.UP * 1.0
 		if split_screen != null:
@@ -290,6 +370,20 @@ func _goto(destination: String) -> void:
 				break
 		if at == Vector3.ZERO:
 			return
+	elif destination.begins_with("edge"):
+		## `edge:N`: by the Nth stretch of the world's edge (0-15), facing out.
+		var place := WorldBoundary.edge_at((int(destination.get_slice(":", 1)) + 0.5) * WorldGenerator.CHUNK_SIZE)
+		var sea := world.layout[WorldBoundary.edge_cell(int(destination.get_slice(":", 1)))] == &"beach"
+		var spot: Vector2 = place[0] - place[1] * (80.0 if sea else 9.0)
+		var stretch_chunk := world.chunks[WorldBoundary.edge_cell(int(destination.get_slice(":", 1)))]
+		var inside := (spot - Vector2(stretch_chunk.global_position.x, stretch_chunk.global_position.z)) \
+				/ ChunkMesher.TILE_SIZE
+		at = Vector3(spot.x, stretch_chunk.terrain.surface_at(inside.x, inside.y) * ChunkMesher.STEP_HEIGHT + 1.0, spot.y)
+		if split_screen != null:
+			for camera in split_screen.cameras:
+				camera.yaw = atan2(-place[1].x, -place[1].y)
+				camera._snapping = false
+				camera.pitch = deg_to_rad(8.0)
 	elif destination == "slope":
 		## The foot of the first slope up from one chunk to the next.
 		for chunk in world.chunks:
@@ -379,18 +473,34 @@ func _on_lobby_start(mode: String, address: String, devices: Array, heroes: Arra
 func _use_world(world_id: int, world_seed: int = 0) -> int:
 	GameState.world = null
 	if world_id == LobbyScreen.NEW_WORLD:
-		GameState.world = SaveManager.new_world(world_seed)
+		GameState.world = SaveManager.new_world(world_seed if world_seed != 0 else _spare_seed())
 	elif world_id != LobbyScreen.NO_WORLD:
 		GameState.world = SaveManager.load_world(world_id)
 	return GameState.world.world_seed if GameState.world != null else world_seed
+
+
+## The seed of the world the title screen was showing, if no saved world is that one already: a
+## new world can then be it, and start in the world that is already built (GameWorld.claim)
+## instead of building another. 0 otherwise, for a seed of its own.
+func _spare_seed() -> int:
+	var parked := GameWorld.parked_seed()
+	if parked == 0 or not _builds_in_stages():
+		return 0
+	for save in SaveManager.list_worlds():
+		if save.world_seed == parked:
+			return 0
+	return parked
 
 
 func _start_session(mode: String, address: String, slots: int, world_seed: int = 0) -> void:
 	match mode:
 		"offline":
 			NetworkManager.start_offline(slots)
+			## Up before the lobby goes, so there is never a frame with nothing on it. Nobody
+			## else is being waited for: the build starts as soon as it has been drawn.
+			_show_loading()
 			lobby.visible = false
-			_start_match_soon(world_seed)
+			_start_match_soon(world_seed, 0.0)
 		"host":
 			_pending_seed = world_seed
 			if NetworkManager.host_game(slots):
@@ -409,9 +519,34 @@ func _start_session(mode: String, address: String, slots: int, world_seed: int =
 var _pending_seed: int = 0
 
 
-func _start_match_soon(world_seed: int) -> void:
-	await get_tree().create_timer(HOST_START_DELAY).timeout
+func _start_match_soon(world_seed: int, delay: float = HOST_START_DELAY) -> void:
+	if delay > 0.0:
+		await get_tree().create_timer(delay).timeout
+	else:
+		for _frame in 2:
+			await get_tree().process_frame
 	NetworkManager.start_match(world_seed)
+
+
+func _show_loading() -> void:
+	if loading != null or _build_at_once or DisplayServer.get_name() == "headless":
+		return
+	loading = LoadingScreen.new()
+	add_child(loading)
+
+
+func _hide_loading() -> void:
+	if loading != null:
+		loading.finish()
+		loading = null
+
+
+## Whether the next world is built over several frames under the loading screen, rather than all
+## inside one. Only where this machine is the only one in the match: peers start sending as soon
+## as their own world is up, and what they send has to find this one built.
+func _builds_in_stages() -> bool:
+	return not _build_at_once and not NetworkManager.is_networked() \
+			and DisplayServer.get_name() != "headless"
 
 
 func _on_match_started(world_seed: int) -> void:
@@ -419,20 +554,59 @@ func _on_match_started(world_seed: int) -> void:
 	## the world, so a rebuild that leaves it holding the previous world's bodies hands every
 	## monster a list of freed players to chase.
 	_teardown_match()
+	_match_serial += 1
+	var serial := _match_serial
+	var staged := _builds_in_stages()
+	if staged:
+		_show_loading()
 	lobby.visible = false
 
-	world = GameWorld.new()
-	world.name = "World"
-	## Said outright rather than inherited: this scene hangs under the main scene's root
-	## Control, and Control nodes do not pass physics interpolation down to 3D children.
-	world.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-	add_child(world)
-	world.build(world_seed)
+	## The world the title screen was showing, if this match is in the same one: already built, or
+	## well on the way. Only for a match on this machine alone -- peers build theirs from the seed,
+	## and a world that has been played in is not to be relied on to match theirs node for node.
+	var made: GameWorld = GameWorld.claim(world_seed, self) if staged else null
+	if not staged:
+		GameWorld.discard_parked()
+	if made != null:
+		made.name = "World"
+		_building = made
+		if made.pacer != null:
+			made.pacer.budget_ms = BUILD_BUDGET_MS
+			if loading != null:
+				loading.follow(made.pacer)
+		while is_instance_valid(made) and not made.built and serial == _match_serial:
+			await get_tree().process_frame
+		if serial != _match_serial or not is_instance_valid(made):
+			return
+		if LoadTimer.enabled:
+			print("[load] match: world taken over from the title screen")
+		made.reset_for_play()
+	else:
+		made = GameWorld.new()
+		made.name = "World"
+		## Said outright rather than inherited: this scene hangs under the main scene's root
+		## Control, and Control nodes do not pass physics interpolation down to 3D children.
+		made.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+		add_child(made)
+		_building = made
+		if staged:
+			var pacer := BuildPacer.new(get_tree(), BUILD_BUDGET_MS)
+			if loading != null:
+				loading.follow(pacer)
+			await made.build(world_seed, pacer)
+			## Left, or started again, while it was being built.
+			if serial != _match_serial or not is_instance_valid(made) or not made.populated:
+				return
+		else:
+			made.build(world_seed)
+	_building = null
+	world = made
 
 	split_screen = SplitScreen.new()
 	split_screen.name = "SplitScreen"
 	add_child(split_screen)
 	split_screen.build(PlayerRegistry.local_pids())
+	LoadTimer.watch_frames(get_tree(), "match")
 	if not PlayerRegistry.roster_changed.is_connected(_on_roster_changed):
 		PlayerRegistry.roster_changed.connect(_on_roster_changed, CONNECT_DEFERRED)
 
@@ -448,6 +622,23 @@ func _on_match_started(world_seed: int) -> void:
 	if options != null:
 		move_child(options, get_child_count() - 1)
 	_sync_input_state()
+	match_ready.emit(world_seed)
+	_lift_loading_when_warm(serial)
+
+
+## Takes the loading screen away once the new world's first frames have been drawn under it.
+func _lift_loading_when_warm(serial: int) -> void:
+	if loading == null:
+		return
+	loading.set_progress(1.0, "Lighting the lanterns")
+	var began := Time.get_ticks_msec()
+	var calm := 0
+	while calm < WARM_FRAMES and Time.get_ticks_msec() - began < WARM_LIMIT * 1000.0:
+		var before := Time.get_ticks_usec()
+		await get_tree().process_frame
+		calm = calm + 1 if (Time.get_ticks_usec() - before) / 1000.0 < WARM_FRAME_MS else 0
+	if serial == _match_serial:
+		_hide_loading()
 
 
 ## "Hunt again" starts a fresh world; in a saved world the button is "Keep exploring" instead,
@@ -460,6 +651,11 @@ func _on_rematch() -> void:
 
 
 func _teardown_match() -> void:
+	if _building != null:
+		if is_instance_valid(_building):
+			_building.teardown()
+			_building.queue_free()
+		_building = null
 	if world != null:
 		world.teardown()
 		world.queue_free()
@@ -481,6 +677,8 @@ func _teardown_match() -> void:
 func _on_join_failed(reason: String) -> void:
 	## Also how a client learns the host has gone: the match it was in no longer exists.
 	_close_options()
+	_match_serial += 1
+	_hide_loading()
 	_teardown_match()
 	if outcome != null:
 		outcome.visible = false
@@ -606,6 +804,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_M \
+			and not _menu_open():
+		get_viewport().set_input_as_handled()
+		toggle_map()
+		return
+	## Down on anybody's D-pad is the map too: nothing in play is on it.
+	var button := event as InputEventJoypadButton
+	if button != null and button.pressed and button.button_index == JOY_BUTTON_DPAD_DOWN \
 			and not _menu_open():
 		get_viewport().set_input_as_handled()
 		toggle_map()

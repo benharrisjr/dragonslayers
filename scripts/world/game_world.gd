@@ -10,12 +10,40 @@ extends Node3D
 
 signal world_built
 
+## Whether build() has finished: the map is all there. A staged build takes many frames to get
+## there.
+var built: bool = false
+## Whether the party is in it too (_populate), which is when world_built is emitted.
+var populated: bool = false
+## The seed it is built from, and the pacer of a staged build (null for one built all at once).
+var seed_built: int = 0
+var pacer: BuildPacer
+
+## Parked: built (or still being built) but with nobody in it, waiting to be claimed.
+var _held: bool = false
+## Being moved to another parent (parked, or claimed), which is not the world going away.
+var _moving: bool = false
+## Not wanted after all, while still being built: the build frees it at its next step, once
+## nothing on a worker thread is using it (discard_parked).
+var _discarded: bool = false
+## The worker task a staged build is waiting on, as [id, whether it is a group task].
+var _working: Array = []
+
+## The world the title screen was showing, kept when the menu is left so that a match in the same
+## world does not have to build it all again (park, claim). Under a node of its own below the
+## root, hidden and still.
+static var _parked: GameWorld
+## The world whose noise and paths the shared ground material is showing: the only one that
+## clears them when it goes (a parked world can be freed after the next one has been built).
+static var _ground_owner: GameWorld
+const PARKING := "ParkedWorld"
+
 ## Radius of the ring the party spawns in. Kept under one tile so that a spawn point cleared by
 ## Chunk.ground_spawn stays clear for everyone standing around it.
 const PLAYER_SPAWN_SPREAD := 1.8
+## How many worker threads build() shares its working out between (see _spread).
+const SPREAD := 3
 ## The colour grade laid over the scene (1.0 = untouched).
-const SATURATION := 1.3
-const CONTRAST := 1.06
 
 var chunks: Array[Chunk] = []
 var layout: Array[StringName] = []
@@ -24,10 +52,21 @@ var tiers: PackedInt32Array
 var dragon: Dragon
 ## The eight dungeons, beside the map, in Dungeon.IDS order.
 var dungeons: Array[Dungeon] = []
+## The rooms behind the doors in the cliffs (CaveRoom), in the order the chunks hold the doors.
+var caves: Array[Dungeon] = []
+## The inside of the house in town (HouseRoom), and of the shop (ShopRoom).
+var houses: Array[Dungeon] = []
 ## The river's plan (WorldGenerator._plan_river): which chunks it runs through, and how.
 var river: Dictionary = {}
 ## The time of day, and everything that goes with it.
 var day_night: DayNight
+## The season's weather: the fall's wind (Wind), and spring's rain or winter's snow (Weather).
+var wind: Wind
+var weather: Weather
+## The rubber ducks floating down the river now and then.
+var ducks: RiverDucks
+var _wind_check := 0.0
+const WIND_CHECK := 0.2
 ## The worn paths joining the map's slopes.
 var paths: PathNetwork
 
@@ -55,7 +94,14 @@ static func effects_root(tree: SceneTree) -> Node:
 	return found if found != null else tree.current_scene
 
 
-func build(world_seed: int) -> void:
+func build(world_seed: int, build_pacer: BuildPacer = null) -> void:
+	LoadTimer.begin()
+	seed_built = world_seed
+	pacer = build_pacer
+	if pacer != null:
+		## Nothing half-built thinks or moves while frames go by.
+		process_mode = Node.PROCESS_MODE_DISABLED
+		pacer.stage(0.0, "Surveying the land")
 	var plan := WorldGenerator.plan(world_seed)
 	river = plan["river"]
 	layout.assign(plan["biomes"])
@@ -63,50 +109,302 @@ func build(world_seed: int) -> void:
 	## Before any chunk is built: the season decides their colours, trees and ground cover.
 	Season.current = Season.roll(world_seed)
 	_build_environment()
+	LoadTimer.mark("plan, sky")
 
 	## Every chunk's ground first, then the paths over all of it, then what stands on it.
 	var contexts: Array[Dictionary] = []
 	var generators: Array[RandomNumberGenerator] = []
 	var terrains: Array[TerrainData] = []
+	var biomes: Array[BiomeData] = []
 	for index in layout.size():
 		var ctx := WorldGenerator.context(tiers, index, plan["river"], plan["entrances"],
 				plan["shape_seed"])
 		## The whole map's biomes, so the ground's colours can blend across the borders.
 		ctx["layout"] = layout
-		var rng := GameState.chunk_rng(index)
-		ctx["terrain"] = WorldGenerator.heightmap(BiomeLibrary.get_biome(layout[index]), rng, ctx)
 		contexts.append(ctx)
-		generators.append(rng)
+		generators.append(GameState.chunk_rng(index))
+		biomes.append(BiomeLibrary.get_biome(layout[index]))
+	## Each chunk's ground is its own sum, from its own generator: all sixteen at once.
+	TerrainData.warm()
+	await _spread(func(index: int) -> void:
+		contexts[index]["terrain"] = WorldGenerator.heightmap(biomes[index], generators[index],
+				contexts[index]), layout.size())
+	if _abandoned():
+		return
+	for ctx in contexts:
 		terrains.append(ctx["terrain"])
-	paths = PathNetwork.lay(terrains, layout, plan["shape_seed"])
-	var torches := paths.torches()
+	LoadTimer.mark("heightmaps")
+	if pacer != null:
+		pacer.stage(0.14, "Wearing in the paths")
+	## The paths and the ground's noise are sums too, and touch nothing but their own numbers:
+	## worked out on a worker thread when frames are being drawn meanwhile.
+	var laid := {}
+	await _aside(func() -> void:
+		var network := PathNetwork.lay(terrains, layout, plan["shape_seed"])
+		laid["paths"] = network
+		laid["torches"] = network.torches()
+		laid["image"] = network.image()
+		GroundNoise.prepare())
+	if _abandoned():
+		return
+	paths = laid["paths"]
+	var torches: Dictionary = laid["torches"]
+	LoadTimer.mark("paths, ground noise")
 	var ground := ChunkMesher.make_material()
-	ground.set_shader_parameter("paths", ImageTexture.create_from_image(paths.image()))
+	GroundNoise.apply(ground)
+	ground.set_shader_parameter("paths", ImageTexture.create_from_image(laid["image"]))
+	_ground_owner = self
+	LoadTimer.mark("ground textures")
+	if pacer != null:
+		pacer.stage(0.27, "Raising the cliffs")
+		await pacer.breathe()
+		if _abandoned():
+			return
+
+	var made: Array[Chunk] = []
 	for index in layout.size():
 		var chunk := Chunk.new()
 		add_child(chunk)
 		contexts[index]["torches"] = torches.get(index, [])
-		chunk.build(index, layout[index], generators[index], contexts[index])
-		chunks.append(chunk)
+		chunk.prepare(index, layout[index], generators[index], contexts[index])
+		made.append(chunk)
+	await _spread(func(index: int) -> void: made[index].gather_terrain(), made.size())
+	if _abandoned():
+		return
+	LoadTimer.mark("chunks: terrain gathered")
+	for index in made.size():
+		if pacer != null:
+			pacer.stage(0.4 + 0.36 * index / made.size(), "Planting the %s" % layout[index])
+		await made[index].place(contexts[index], pacer)
+		if _abandoned():
+			return
+		chunks.append(made[index])
+	if pacer != null:
+		pacer.stage(0.76, "Laying the ground")
+	await _spread(func(index: int) -> void: made[index].commit_terrain(), made.size())
+	if _abandoned():
+		return
+	LoadTimer.mark("chunks: mesh worked out")
+	for chunk in made:
+		chunk.finish()
+		if pacer != null:
+			await pacer.breathe()
+			if _abandoned():
+				return
 
+	if pacer != null:
+		pacer.stage(0.95, "Digging the dungeons")
+	_build_weather()
 	_place_dragon()
-	_build_dungeons()
+	LoadTimer.mark("weather, dragon")
+	await _build_dungeons()
+	LoadTimer.mark("dungeons")
+	_build_caves()
+	LoadTimer.mark("caves")
+	if pacer != null:
+		await pacer.breathe()
+	if _abandoned():
+		return
 
-	## Built after the chunks; it stands directly against the outer rims, whatever tier they are.
+	## Built after the chunks; its cliffs stand against the outer rims, whatever tier they are.
 	var boundary := WorldBoundary.new()
 	add_child(boundary)
-	boundary.build()
+	boundary.build(layout, terrains, plan["shape_seed"])
 	day_night.settle()
 
 	_start_season()
-	_prewarm_effects()
+	LoadTimer.mark("boundary, season")
+	if pacer != null:
+		pacer.stage(0.98, "Waking the monsters")
+		await pacer.breathe()
+		if _abandoned():
+			return
+		pacer.stage(1.0, "")
+	built = true
+	LoadTimer.report("world built")
+	## A parked world waits for whoever claims it to say who is playing (reset_for_play).
+	if not _held:
+		_populate()
 
+
+## Puts the party in a built world and sets it going.
+func _populate() -> void:
+	_prewarm_effects()
 	_players_root = Node3D.new()
 	_players_root.name = "Players"
 	add_child(_players_root)
 	_spawn_players()
 	_resume_progress()
+	process_mode = Node.PROCESS_MODE_INHERIT
+	populated = true
 	world_built.emit()
+	if "--world-hash" in OS.get_cmdline_user_args():
+		fingerprint()
+
+
+# --- handed over from the title screen ------------------------------------------------------
+
+## Keeps `world` for a match that may be about to start in it, instead of freeing it with the
+## title screen: the hero the menu was showing leaves, and the world waits under the root, hidden
+## and still. One still being built in stages carries on being built there.
+static func park(world: GameWorld) -> void:
+	discard_parked()
+	if world == null or not world.is_inside_tree():
+		return
+	world._held = true
+	if world._players_root != null:
+		world.teardown()
+		world.remove_child(world._players_root)
+		world._players_root.queue_free()
+		world._players_root = null
+		world.populated = false
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	world.visible = false
+	var root := world.get_tree().root
+	var parking := root.get_node_or_null(PARKING)
+	if parking == null:
+		parking = Node.new()
+		parking.name = PARKING
+		root.add_child(parking)
+	world._move_to(parking)
+	_parked = world
+
+
+## The seed of the world that is parked, or 0 if none is.
+static func parked_seed() -> int:
+	return _parked.seed_built if is_instance_valid(_parked) else 0
+
+
+## Takes the parked world, if it is the one built from `world_seed`, and puts it under `parent`.
+## Anything else that was parked is freed. The caller waits for `built` if it is still being
+## built, then calls reset_for_play().
+static func claim(world_seed: int, parent: Node) -> GameWorld:
+	if world_seed == 0 or parked_seed() != world_seed:
+		discard_parked()
+		return null
+	var world := _parked
+	_parked = null
+	world._move_to(parent)
+	world.visible = true
+	return world
+
+
+static func discard_parked() -> void:
+	if is_instance_valid(_parked):
+		if _parked.built:
+			_parked.queue_free()
+		else:
+			## Still being built, perhaps on worker threads this moment: it frees itself at the
+			## build's next step (_abandoned).
+			_parked._discarded = true
+	_parked = null
+
+
+func _move_to(parent: Node) -> void:
+	_moving = true
+	reparent(parent, false)
+	_moving = false
+
+
+## Makes a claimed world as good as one just built, and puts the party in it. The title
+## screen's hero fought in it: the monsters are put back as they were placed, the grass it cut
+## grows back, and the day starts where this match's should.
+func reset_for_play() -> void:
+	for chunk in chunks:
+		chunk.respawn_monsters()
+	for node in get_tree().get_nodes_in_group(GrassField.GROUP):
+		if is_ancestor_of(node):
+			(node as GrassField).regrow()
+	if ducks != null:
+		ducks.clear()
+	day_night.restart()
+	_held = false
+	_populate()
+
+
+## Does `work` on a worker thread while frames are drawn, or there and then with no pacer.
+func _aside(work: Callable) -> void:
+	if pacer == null:
+		work.call()
+		return
+	var task := WorkerThreadPool.add_task(work, true)
+	_working = [task, false]
+	var tree := get_tree()
+	while not WorkerThreadPool.is_task_completed(task):
+		await tree.process_frame
+	_finish_work()
+	pacer.rested()
+
+
+## Does `work` for every index below `count` on the worker threads, all at once. With a pacer,
+## frames are drawn while it runs; without, this waits for it there and then.
+func _spread(work: Callable, count: int) -> void:
+	## High priority, or the pool keeps the task to under a third of its threads; and no more than
+	## SPREAD of them. Scripts on many threads get in each other's way: measured on eight cores,
+	## three threads built the map fastest, and eight were slower than two.
+	var task := WorkerThreadPool.add_group_task(work, count, SPREAD, true)
+	_working = [task, true]
+	if pacer != null:
+		await pacer.wait_for(task)
+	_finish_work()
+
+
+## Waits for whatever is being worked out on worker threads, and lets the pool forget it. The
+## threads are working on this world's chunks: it must not be freed under them.
+func _finish_work() -> void:
+	if _working.is_empty():
+		return
+	var task: int = _working[0]
+	var group: bool = _working[1]
+	_working = []
+	if group:
+		WorkerThreadPool.wait_for_group_task_completion(task)
+	else:
+		WorkerThreadPool.wait_for_task_completion(task)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_finish_work()
+
+
+## Whether the world went away while a staged build was letting a frame go by (the menu it was
+## the backdrop of was left): there is nothing more to build.
+func _abandoned() -> bool:
+	if _discarded and not is_queued_for_deletion():
+		queue_free()
+	return _discarded or not is_inside_tree() or is_queued_for_deletion()
+
+
+## A number that is the same for two worlds built alike: every node's place in the tree, where it
+## stands, and the terrain's own vertices. `--world-hash` prints it, to check that a change to
+## how the world is built (in stages, on threads, handed over from the title screen) has not
+## changed what is built. The players and the prewarm's specks are left out.
+func fingerprint() -> int:
+	var total := 0
+	var count := 0
+	var stack: Array[Node] = [self]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node == _players_root or node.name == &"Prewarm" or node.is_queued_for_deletion():
+			continue
+		var label := String(node.name)
+		if label.begins_with("@") or label.begins_with("_"):
+			label = node.get_class()
+		var entry := [label, node.get_child_count()]
+		if node is Node3D:
+			entry.append((node as Node3D).transform.origin.snappedf(0.01))
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh is ArrayMesh \
+				and node.name == &"Terrain":
+			entry.append(((node as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+		if node is Combatant:
+			entry.append((node as Combatant).health)
+		total = hash([total, entry])
+		count += 1
+		for child in node.get_children():
+			stack.append(child)
+	print("[world] fingerprint %d over %d nodes" % [total, count])
+	return total
 
 
 ## A spot beside one of the river's sights, for --goto and the captures: the first "bridge", the
@@ -181,24 +479,36 @@ func _dry_beside(chunk: Chunk, tile: Vector2i) -> Vector3:
 	return Vector3.INF
 
 
-## Winter's tracks in the snow and summer's grass bending round whoever walks through it are
-## both driven from here, every frame. The ground material is shared between matches, so the
-## snow is switched off as well as on.
-var snow: SnowTrails
+## The tracks in snow and sand, and summer's grass bending round whoever walks through it, are
+## driven from here, every frame. The ground material is shared between matches, so the tracks
+## are taken off it again as well as put on.
+var trails: GroundTrails
 
 
 ## The ground's material outlives the match: it must not keep this one's paths.
 func _exit_tree() -> void:
+	if _moving:
+		return
+	_finish_work()
+	if _ground_owner != self:
+		return
+	_ground_owner = null
 	ChunkMesher.make_material().set_shader_parameter("paths", null)
+	GroundTrails.detach(ChunkMesher.make_material())
+	GroundNoise.clear(ChunkMesher.make_material())
 
 
 func _start_season() -> void:
 	var ground := ChunkMesher.make_material()
-	ground.set_shader_parameter("snow", false)
-	if Season.current == Season.Kind.WINTER:
-		snow = SnowTrails.new()
-		add_child(snow)
-		snow.attach(ground)
+	ground.set_shader_parameter("snowy", Season.current == Season.Kind.WINTER)
+	GroundTrails.detach(ground)
+	## Only where there is snow or sand for anything to leave tracks in.
+	for biome_id in layout:
+		if GroundTrails.surface_of(biome_id) != GroundTrails.Surface.NONE:
+			trails = GroundTrails.new()
+			add_child(trails)
+			trails.attach(ground, layout)
+			break
 
 
 func _process(delta: float) -> void:
@@ -213,9 +523,14 @@ func _process(delta: float) -> void:
 			LeafField.apply_pushers(GrassField.collect_pushers(get_tree()))
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if Season.current == Season.Kind.FALL and is_inside_tree():
 		LeafField.kick_from_bodies(get_tree())
+		## The wind picks leaves up a few times a second, round this machine's players.
+		_wind_check -= delta
+		if wind != null and _wind_check <= 0.0:
+			_wind_check = WIND_CHECK
+			LeafField.lift_all(get_tree(), wind, wind._watchers())
 
 
 ## Called before this world is freed. queue_free() is deferred, so without this the registry
@@ -311,9 +626,11 @@ func _net_catch_up(opened: PackedStringArray, gold: int, revealed: PackedStringA
 ## Big chests whose guardian has been beaten but which are still shut.
 func unlocked_chests() -> PackedStringArray:
 	var names := PackedStringArray()
-	for dungeon in dungeons:
+	for dungeon in Dungeon.all(get_tree()):
 		if dungeon.big_chest != null and not dungeon.big_chest.locked and not dungeon.big_chest.is_open:
 			names.append(String(dungeon.big_chest.name))
+	## And the locked doors that have been opened, which are remembered the same way.
+	names.append_array(LockedDoor.opened_names(get_tree()))
 	return names
 
 
@@ -355,6 +672,37 @@ func _build_dungeons() -> void:
 		root.add_child(dungeon)
 		dungeon.build(index)
 		dungeons.append(dungeon)
+		if pacer != null:
+			await pacer.breathe()
+			if _abandoned():
+				return
+
+
+## The room behind every door in a cliff (CaveRoom), on every machine, in a row beyond the
+## dungeons, in the order the chunks hold their doors.
+func _build_caves() -> void:
+	var root := Node3D.new()
+	root.name = "Caves"
+	add_child(root)
+	for chunk in chunks:
+		for door in chunk.caves:
+			var room := CaveRoom.make(door.dungeon_id, door.cave_kind as CaveRoom.Kind, chunk.index,
+					door.cave_number)
+			root.add_child(room)
+			room.build(caves.size())
+			caves.append(room)
+	## And the insides of the house and the shop in town, carrying on along the same row.
+	for chunk in chunks:
+		if chunk.house != null:
+			var room := HouseRoom.make(chunk.house.dungeon_id)
+			root.add_child(room)
+			room.build(caves.size() + houses.size())
+			houses.append(room)
+		if chunk.store != null:
+			var room := ShopRoom.make(chunk.store.dungeon_id)
+			root.add_child(room)
+			room.build(caves.size() + houses.size())
+			houses.append(room)
 
 
 ## World position of the foot of the mountain's road up, on the rim walkway.
@@ -593,6 +941,15 @@ func _prewarm_effects() -> void:
 			if seen.has(prop["path"]):
 				continue
 			seen[prop["path"]] = true
+			if PineTree.is_pine(prop["path"]):
+				var pine := PineTree.make(PineTree.look_of(prop["path"]), seen.size())
+				pine.scale = Vector3.ONE * 0.002
+				warm.add_child(pine)
+				continue
+			if BroadTree.is_broad(prop["path"]):
+				var tree := BroadTree.stand_in(prop["path"], 0.002, seen.size())
+				warm.add_child(tree)
+				continue
 			var packed := load(prop["path"]) as PackedScene
 			if packed != null:
 				var model := packed.instantiate() as Node3D
@@ -610,6 +967,9 @@ func _prewarm_effects() -> void:
 		var gear := ItemDB.build_model(item)
 		gear.scale = Vector3.ONE * 0.002
 		warm.add_child(gear)
+	## The effects packs' fire, explosion, ring and bolt, at their own size: their pictures face
+	## the camera whatever they are scaled to. Under the loading screen, so nobody sees them.
+	Vfx.prewarm(warm)
 
 	## A few frames, so the panes' cameras exist and have drawn everything at least once.
 	for _frame in 6:
@@ -619,15 +979,41 @@ func _prewarm_effects() -> void:
 	warm.queue_free()
 
 
+## The season's weather, on this machine only (nothing of it is sent): wind in the fall, rain
+## in the spring, snow in the winter -- blown about by a wind of its own, as hard as the snow is
+## heavy. Summer's heat is in each pane's picture (PostProcess).
+func _build_weather() -> void:
+	ducks = RiverDucks.new()
+	ducks.name = "Ducks"
+	add_child(ducks)
+	if not Weather.enabled:
+		return
+	match Season.current:
+		Season.Kind.FALL:
+			wind = Wind.new()
+			wind.name = "Wind"
+			add_child(wind)
+		Season.Kind.SPRING, Season.Kind.WINTER:
+			weather = Weather.new()
+			weather.name = "Weather"
+			weather.kind = Weather.Kind.SNOW if Season.current == Season.Kind.WINTER \
+					else Weather.Kind.RAIN
+			if weather.kind == Weather.Kind.SNOW:
+				wind = Wind.new()
+				wind.name = "Wind"
+				add_child(wind)
+				weather.wind = wind
+			add_child(weather)
+			## Rain comes out of a grey sky.
+			if weather.kind == Weather.Kind.RAIN and day_night != null:
+				day_night.set_overcast(1.0)
+
+
 func _build_environment() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.35, 0.55, 0.85)
-	sky_material.sky_horizon_color = Color(0.72, 0.82, 0.9)
-	sky_material.ground_bottom_color = Color(0.28, 0.3, 0.28)
-	sky_material.ground_horizon_color = Color(0.6, 0.62, 0.55)
+	var sky_material := DayNight.make_sky()
 	sky.sky_material = sky_material
 	environment.sky = sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -641,13 +1027,15 @@ func _build_environment() -> void:
 	environment.fog_light_color = Color(0.72, 0.8, 0.88)
 	## Thinned to match the larger map: at the old density the far side of a 512 m world
 	## disappeared into haze entirely, including the mountain the party is walking towards.
-	environment.fog_density = 0.0009
-	## A colour grade over the whole scene: the art kits' flat palettes read a little washed out
-	## under the sky light and haze, so saturation is pushed up and contrast a touch with it.
-	## Applied after tonemapping, so it costs one pass and changes no lighting.
-	environment.adjustment_enabled = true
-	environment.adjustment_saturation = SATURATION
-	environment.adjustment_contrast = CONTRAST
+	environment.fog_density = DayNight.CLEAR_FOG
+	## The haze thins the sky behind it rather than hiding it, or the clouds and stars would be
+	## lost in a flat wash of the haze's colour (as the whole sky was before it had any).
+	environment.fog_sky_affect = 0.3
+	## A colour grade over the whole scene (PostProcess): the art kits' flat palettes read a
+	## little washed out under the sky light and haze, so saturation is pushed up, contrast a
+	## touch with it, and the whole picture warmed a little. Applied after tonemapping, so it
+	## costs one pass and changes no lighting.
+	PostProcess.grade(environment)
 
 	var world_environment := WorldEnvironment.new()
 	world_environment.name = "WorldEnvironment"

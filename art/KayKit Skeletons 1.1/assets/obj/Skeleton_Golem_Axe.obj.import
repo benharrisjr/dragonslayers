@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://up13f4d25tl2"
+path="res://.godot/imported/Skeleton_Golem_Axe.obj-44a019fe1c4deb3ce4cbea338d1e4e0f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Skeleton_Golem_Axe.obj-44a019fe1c4deb3ce4cbea338d1e4e0f.mesh"]
+
+source_file="res://art/KayKit Skeletons 1.1/assets/obj/Skeleton_Golem_Axe.obj"
+dest_files=["res://.godot/imported/Skeleton_Golem_Axe.obj-44a019fe1c4deb3ce4cbea338d1e4e0f.mesh", "res://.godot/imported/Skeleton_Golem_Axe.obj-44a019fe1c4deb3ce4cbea338d1e4e0f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

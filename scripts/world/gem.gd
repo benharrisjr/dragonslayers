@@ -8,7 +8,8 @@ extends RefCounted
 ##   5  blue   -- a sapphire: a square cut, flat table on top
 ##   10 purple -- amethyst: a cluster of three crystal points
 ##   25 white  -- a diamond: a round brilliant, clear and glinting
-## All built from code, as the coin before them was.
+## All built from code, as the coin before them was, and drawn with a shader of their own
+## (gem.gdshader): their facets flash as they spin, and glints wink round them (sparkles).
 
 ## Each gem's worth, largest first.
 const VALUES: Array[int] = [25, 10, 5, 2, 1]
@@ -19,6 +20,8 @@ const COLORS := {
 	10: Color(0.62, 0.3, 0.92),
 	25: Color(0.92, 0.97, 1.0),
 }
+const SHADER := "res://scripts/world/gem.gdshader"
+const SPARKLE_SHADER := "res://scripts/world/sparkle.gdshader"
 ## Never more than this many gems from one drop: a big purse comes out as big gems.
 const MOST := 6
 
@@ -60,31 +63,54 @@ static func build(amount: int) -> Node3D:
 			mesh = _cluster()
 		_:
 			mesh = _lathe(8, [Vector2(0.0, -0.32), Vector2(0.34, 0.04), Vector2(0.22, 0.19), Vector2(0.0, 0.19)])
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.15
-	material.metallic = 0.15
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 0.55
+	var material := ShaderMaterial.new()
+	material.shader = load(SHADER)
+	material.set_shader_parameter("gem_color", color)
 	if value == 25:
-		## Clear, bright and glinting: see-through, mirror-smooth, lit at its edges.
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.albedo_color = Color(color, 0.5)
-		material.metallic = 0.6
-		material.roughness = 0.02
-		material.metallic_specular = 1.0
-		material.rim_enabled = true
-		material.rim = 1.0
-		material.rim_tint = 0.2
-		material.emission_energy_multiplier = 0.9
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		## Clear and glinting: see-through in a facet's middle, bright at its edges.
+		material.set_shader_parameter("clear", 1.0)
+		material.set_shader_parameter("inner_glow", 0.7)
 	var instance := MeshInstance3D.new()
 	instance.name = "Gem"
 	instance.scale = Vector3.ONE * 1.35
 	instance.mesh = mesh
 	instance.material_override = material
+	instance.add_child(sparkles(color))
 	return instance
+
+
+## Glints winking on and off round a gem, a few at a time, each a star of light in the gem's
+## own colour gone nearly white.
+static func sparkles(color: Color) -> CPUParticles3D:
+	var glints := CPUParticles3D.new()
+	glints.name = "Sparkles"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.62, 0.62)
+	var material := ShaderMaterial.new()
+	material.shader = load(SPARKLE_SHADER)
+	material.set_shader_parameter("tint", color)
+	quad.material = material
+	glints.mesh = quad
+	glints.amount = 4
+	glints.lifetime = 0.8
+	glints.randomness = 0.6
+	glints.preprocess = 0.8
+	glints.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	glints.emission_sphere_radius = 0.3
+	glints.gravity = Vector3.ZERO
+	glints.direction = Vector3.UP
+	glints.initial_velocity_min = 0.0
+	glints.initial_velocity_max = 0.05
+	glints.scale_amount_min = 0.5
+	glints.scale_amount_max = 1.1
+	## Each swells quickly and fades, through its colour's alpha (the shader's brightness).
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	glints.color_ramp = fade
+	glints.local_coords = false
+	glints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return glints
 
 
 ## A faceted solid of revolution: `sides` faces round, through the profile's (radius, height)

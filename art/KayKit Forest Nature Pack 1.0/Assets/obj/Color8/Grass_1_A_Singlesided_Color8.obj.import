@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://c05d5geef7qao"
+path="res://.godot/imported/Grass_1_A_Singlesided_Color8.obj-f1c24b8916a5ec3eab1e7e4e5f673b2e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Grass_1_A_Singlesided_Color8.obj-f1c24b8916a5ec3eab1e7e4e5f673b2e.mesh"]
+
+source_file="res://art/KayKit Forest Nature Pack 1.0/Assets/obj/Color8/Grass_1_A_Singlesided_Color8.obj"
+dest_files=["res://.godot/imported/Grass_1_A_Singlesided_Color8.obj-f1c24b8916a5ec3eab1e7e4e5f673b2e.mesh", "res://.godot/imported/Grass_1_A_Singlesided_Color8.obj-f1c24b8916a5ec3eab1e7e4e5f673b2e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

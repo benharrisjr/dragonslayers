@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bc61jxbt1n278"
+path="res://.godot/imported/umbrella_green.obj-b379a36663774eddb01e31da593f08b9.mesh"
+
+[deps]
+
+files=["res://.godot/imported/umbrella_green.obj-b379a36663774eddb01e31da593f08b9.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 1/Assets/obj/umbrella_green.obj"
+dest_files=["res://.godot/imported/umbrella_green.obj-b379a36663774eddb01e31da593f08b9.mesh", "res://.godot/imported/umbrella_green.obj-b379a36663774eddb01e31da593f08b9.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

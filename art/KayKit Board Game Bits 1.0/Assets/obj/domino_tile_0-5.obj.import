@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b0x0mtgxv6v3r"
+path="res://.godot/imported/domino_tile_0-5.obj-f3864f91007fb287fee601a1362c6756.mesh"
+
+[deps]
+
+files=["res://.godot/imported/domino_tile_0-5.obj-f3864f91007fb287fee601a1362c6756.mesh"]
+
+source_file="res://art/KayKit Board Game Bits 1.0/Assets/obj/domino_tile_0-5.obj"
+dest_files=["res://.godot/imported/domino_tile_0-5.obj-f3864f91007fb287fee601a1362c6756.mesh", "res://.godot/imported/domino_tile_0-5.obj-f3864f91007fb287fee601a1362c6756.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

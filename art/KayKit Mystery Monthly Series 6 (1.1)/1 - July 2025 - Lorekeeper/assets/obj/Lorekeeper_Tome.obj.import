@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dym332usmmw3y"
+path="res://.godot/imported/Lorekeeper_Tome.obj-a77dbf08099cc0209bd637590e2c8f71.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Lorekeeper_Tome.obj-a77dbf08099cc0209bd637590e2c8f71.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/1 - July 2025 - Lorekeeper/assets/obj/Lorekeeper_Tome.obj"
+dest_files=["res://.godot/imported/Lorekeeper_Tome.obj-a77dbf08099cc0209bd637590e2c8f71.mesh", "res://.godot/imported/Lorekeeper_Tome.obj-a77dbf08099cc0209bd637590e2c8f71.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

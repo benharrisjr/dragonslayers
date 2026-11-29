@@ -10,7 +10,10 @@ extends RefCounted
 ##   Summer  duller green ground, patches of long grass that bends as things walk through it and
 ##           is cut down by swings and fire (GrassField)
 ##   Fall    orange ground, autumn trees
-##   Winter  snow, which keeps the tracks of everything that walks through it (SnowTrails)
+##   Winter  snow, which keeps the tracks of everything that walks through it (GroundTrails)
+##
+## And its weather (GameWorld._build_weather): rain under an overcast sky in the spring, the
+## heat's shimmer and glare in the summer, wind in the fall and falling snow in the winter.
 ##
 ## Only grassland changes colour: the beach stays sand and the mountain stays rock in every
 ## season, and the desert and the temple ruins keep their own ground until it snows.
@@ -22,7 +25,9 @@ const NAMES: Array[String] = ["Spring", "Summer", "Fall", "Winter"]
 ## Grassland: takes the season's colour, and its flowers or long grass.
 const GRASSLAND: Array[StringName] = [&"town", &"plains", &"fields", &"forest", &"lake"]
 ## Bare ground that only changes when it snows.
-const SNOW_ONLY: Array[StringName] = [&"desert", &"temple"]
+const SNOW_ONLY: Array[StringName] = [&"desert", &"temple", &"graveyard"]
+## Sand, which keeps footprints (GroundTrails) whenever it is not under snow.
+const SAND: Array[StringName] = [&"beach", &"desert"]
 
 ## The colour grassland leans towards each season, and how far. Leaning rather than replacing
 ## keeps the biomes apart: a forest is still darker than the plains around it.
@@ -91,6 +96,11 @@ static func is_grassland(biome_id: StringName) -> bool:
 ## Whether a biome's ground is under snow this winter.
 static func snows_on(biome_id: StringName, kind: Kind = current) -> bool:
 	return kind == Kind.WINTER and (GRASSLAND.has(biome_id) or SNOW_ONLY.has(biome_id))
+
+
+## Whether a biome's ground is bare sand this season.
+static func sandy(biome_id: StringName, kind: Kind = current) -> bool:
+	return SAND.has(biome_id) and not snows_on(biome_id, kind)
 
 
 ## The colour of a biome's ground (or of `base`, one of its ground colours) this season.

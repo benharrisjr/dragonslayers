@@ -43,7 +43,7 @@ static func height_to_world(level: int) -> float:
 ## flat stretch stay one quad, which keeps the mesh and its collider small.
 ##
 ## Each vertex carries what terrain.gdshader needs to texture it:
-##  - COLOR: its own colour, alpha marking snow (as before).
+##  - COLOR: its own colour, alpha marking ground that keeps tracks (1 snow, 0.5 sand).
 ##  - CUSTOM0: the colour on the other side of the nearest edge -- on a wall, the ground above
 ##    it (for the grass hanging over the lip); on the ground, the biome's rock (for the rim).
 ##  - UV: on a wall, metres along it and height above its foot; on the ground, 1 where the
@@ -54,6 +54,124 @@ static func height_to_world(level: int) -> float:
 ## ledge_shape: [from, to (chunk-local x, z), height, inward (towards the high side)].
 static func build(terrain: TerrainData, biome: BiomeData, rng: RandomNumberGenerator,
 		ledges: Array = []) -> ArrayMesh:
+	return commit(gather(terrain, biome, rng, ledges), terrain.paint)
+
+
+## The mesh that gather() listed, once anything that cuts into it (cut_arch) has.
+static func commit(parts: Array, paint: GroundPaint = null) -> ArrayMesh:
+	return mesh_from(commit_arrays(parts, paint))
+
+
+## The mesh's arrays alone: all of the working out, and nothing that has to be done on the main
+## thread, so every chunk's can be worked out at once (GameWorld.build).
+static func commit_arrays(parts: Array, paint: GroundPaint = null) -> Array:
+	return _commit_arrays(parts[0], parts[1], paint)
+
+
+## The mesh of `arrays`, or null if there are none (an *_arrays function with nothing to build).
+static func mesh_or_null(arrays: Array) -> ArrayMesh:
+	return null if arrays.is_empty() else mesh_from(arrays)
+
+
+static func mesh_from(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return mesh
+
+
+## How many straight pieces a doorway's arch is cut in, at even angles round it. Whatever is
+## built to fit the hole (DungeonEntrance.arch_outline) has to turn at the same points.
+const ARCH_STEPS := 14
+
+
+## Cuts an arched doorway through the cliff face in `walls` (gather()'s second list): straight
+## sides `straight` high and `half_width` either side of `at` (chunk-local x, z, on the foot of
+## the wall), under a half-circle. `outward` is the way the face looks. Only a plain, level
+## stretch of cliff tall enough to hold it is cut; returns whether the whole width was.
+static func cut_arch(walls: Array, at: Vector2, outward: Vector3, half_width: float,
+		straight: float) -> bool:
+	var lateral := Vector2(-outward.z, outward.x)
+	var out := Vector2(outward.x, outward.z)
+	var found: Array[int] = []
+	var covered := 0.0
+	for index in walls.size():
+		var wall: Array = walls[index]
+		if wall.size() > 10 or (wall[6] as Vector3).distance_squared_to(outward) > 0.01:
+			continue
+		var a: Vector2 = wall[0]
+		var b: Vector2 = wall[1]
+		if absf((a - at).dot(out)) > 0.01 or absf((b - at).dot(out)) > 0.01:
+			continue
+		var low := minf((a - at).dot(lateral), (b - at).dot(lateral))
+		var high := maxf((a - at).dot(lateral), (b - at).dot(lateral))
+		if low >= half_width - 0.001 or high <= -half_width + 0.001:
+			continue
+		## It has to stand level, top and foot, and clear the arch with rock to spare.
+		if absf(wall[2] - wall[3]) > 0.01 or absf(wall[4] - wall[5]) > 0.01 \
+				or wall[2] - wall[4] < straight + half_width + 0.3:
+			return false
+		found.append(index)
+		covered += minf(high, half_width) - maxf(low, -half_width)
+	if covered < half_width * 2.0 - 0.01:
+		return false
+	for index in found:
+		var wall: Array = walls[index].duplicate()
+		var a: Vector2 = wall[0]
+		var b: Vector2 = wall[1]
+		var from := (a - at).dot(lateral)
+		var to := (b - at).dot(lateral)
+		var way := 1.0 if to > from else -1.0
+		var top: float = wall[2]
+		var foot: float = wall[4]
+		var stops: Array[float] = [from, to]
+		for step in ARCH_STEPS + 1:
+			var stop := half_width * cos(PI * step / ARCH_STEPS)
+			if stop > minf(from, to) + 0.001 and stop < maxf(from, to) - 0.001:
+				stops.append(stop)
+		stops.sort()
+		## The face in strips from the arch (or the foot, beside it) up to the top. Each point
+		## is how far along the wall from its start, and how high.
+		var triangles: Array = []
+		for step in stops.size() - 1:
+			var t0 := stops[step]
+			var t1 := stops[step + 1]
+			var under := absf((t0 + t1) * 0.5) < half_width
+			var y0 := foot
+			var y1 := foot
+			if under:
+				y0 += straight + sqrt(maxf(half_width * half_width - t0 * t0, 0.0))
+				y1 += straight + sqrt(maxf(half_width * half_width - t1 * t1, 0.0))
+			var s0 := (t0 - from) * way
+			var s1 := (t1 - from) * way
+			triangles.append([Vector2(s0, y0), Vector2(s1, y1), Vector2(s1, top)])
+			triangles.append([Vector2(s0, y0), Vector2(s1, top), Vector2(s0, top)])
+		if wall.size() < 10:
+			wall.append(a.dot((b - a).normalized()))
+		wall.append(triangles)
+		walls[index] = wall
+	return true
+
+
+## Takes the ground of one tile out of `ground` (gather()'s first list), leaving a square hole
+## for something to be sunk into: the town well's shaft. Returns whether there was any.
+static func cut_tile(ground: Array, tile: Vector2i) -> bool:
+	var low := Vector2(tile) * TILE_SIZE
+	var kept: Array = []
+	for triangle: Array in ground:
+		var middle := ((triangle[0] as Vector3) + (triangle[1] as Vector3) + (triangle[2] as Vector3)) / 3.0
+		if middle.x > low.x and middle.x < low.x + TILE_SIZE and middle.z > low.y \
+				and middle.z < low.y + TILE_SIZE:
+			continue
+		kept.append(triangle)
+	var cut := kept.size() < ground.size()
+	ground.assign(kept)
+	return cut
+
+
+## Everything build() draws, as lists still open to change: [ground triangles, wall quads].
+static func gather(terrain: TerrainData, biome: BiomeData, rng: RandomNumberGenerator,
+		ledges: Array = []) -> Array:
 	var size := terrain.size
 	var snowy := Season.snows_on(biome.id)
 	var cliff := Season.cliff_color(biome.id, biome.cliff_color)
@@ -82,7 +200,8 @@ static func build(terrain: TerrainData, biome: BiomeData, rng: RandomNumberGener
 				plain *= plain_shade
 				if terrain.deep[index] == 1:
 					plain = plain.darkened(0.16 * maxf(terrain.base_level - level, 0.0))
-				plain.a = 1.0 if snowy else 0.0
+				plain.a = 1.0 if snowy else (0.5 if Season.sandy(biome.id)
+						and level >= terrain.base_level and terrain.deep[index] != 1 else 0.0)
 				var y := level * STEP_HEIGHT
 				var x0 := x * TILE_SIZE
 				var z0 := z * TILE_SIZE
@@ -151,7 +270,7 @@ static func build(terrain: TerrainData, biome: BiomeData, rng: RandomNumberGener
 							Vector3(NEIGHBOUR_DX[side], 0.0, NEIGHBOUR_DZ[side]), face, top])
 
 	ledges.append_array(_ledge_segments(terrain, walls))
-	return _commit(ground, walls, terrain.paint)
+	return [ground, walls]
 
 
 ## The ground colour of a tile, or of a reshaped corner of it, at `level`.
@@ -161,10 +280,6 @@ static func _ground_color(terrain: TerrainData, biome: BiomeData, tile: Dictiona
 	var color: Color = palette["ground"]
 	if level < terrain.base_level:
 		color = palette["low"]
-	if tile["ramp"]:
-		## Ramps are a touch paler than the ground they join, so the way up a cliff can be picked
-		## out from across the chunk.
-		color = color.lightened(0.08)
 	if tile["deep"]:
 		## Deep water's bed darkens with each step down, so the drop reads through the water
 		## before anyone walks off it.
@@ -173,8 +288,14 @@ static func _ground_color(terrain: TerrainData, biome: BiomeData, tile: Dictiona
 		## The river bed: dark, wet stone, whatever the season.
 		color = RIVER_BED
 	color *= float(tile["shade"])
-	## Alpha marks snow for the terrain shader's tracks; see terrain.gdshader.
-	color.a = 1.0 if snowy and not tile["wet"] else 0.0
+	## Alpha marks ground that keeps tracks for the terrain shader: 1 snow, 0.5 dry sand (see
+	## terrain.gdshader and GroundTrails).
+	color.a = 0.0
+	if not tile["wet"]:
+		if snowy:
+			color.a = 1.0
+		elif Season.sandy(biome.id) and level >= terrain.base_level and not tile["deep"]:
+			color.a = 0.5
 	return color
 
 
@@ -420,7 +541,11 @@ const LEDGE_WALL := 4.5
 ## curve so a lip bends round a corner instead of being boxes overlapping there. Each path is
 ## [points: PackedVector2Array along the cliff's edge, in metres; normals: PackedVector2Array
 ## pointing inward, off the drop; y: float; closed: bool].
-static func ledge_paths(segments: Array) -> Array:
+##
+## With `smooth` off the path keeps to the cliff's edge exactly, as a bullnose has to, with a
+## point every NOSE_STEP along it; and a fifth entry is whatever the path's first segment had
+## as its own fifth (the colours of the ground and the rock there).
+static func ledge_paths(segments: Array, smooth: bool = true) -> Array:
 	var paths: Array = []
 	if segments.is_empty():
 		return paths
@@ -438,7 +563,7 @@ static func ledge_paths(segments: Array) -> Array:
 			a = b
 			b = swap
 		starting[_key(Vector3(a.x, y, a.y))] = runs.size()
-		runs.append([a, b, y])
+		runs.append([a, b, y, segment[4] if segment.size() > 4 else null])
 	var used := PackedByteArray()
 	used.resize(runs.size())
 	var ending := {}
@@ -474,11 +599,190 @@ static func ledge_paths(segments: Array) -> Array:
 			if next < 0 or used[next] == 1:
 				break
 			at = next
-		points = _smooth_path(_drop_straight(points, closed), closed)
+		points = _drop_straight(points, closed)
+		points = _smooth_path(points, closed) if smooth else _stepped(points, closed, NOSE_STEP)
 		if points.size() < 2:
 			continue
-		paths.append([points, _path_normals(points, closed), y, closed])
+		paths.append([points, _path_normals(points, closed), y, closed, runs[start][3]])
 	return paths
+
+
+## A path with points added along it so none are more than `step` apart.
+static func _stepped(points: PackedVector2Array, closed: bool, step: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var count := points.size()
+	var spans := count if closed else count - 1
+	for i in spans:
+		var a := points[i]
+		var b := points[(i + 1) % count]
+		var pieces := maxi(1, ceili(a.distance_to(b) / step - 0.01))
+		for piece in pieces:
+			out.append(a.lerp(b, float(piece) / pieces))
+	if not closed:
+		out.append(points[count - 1])
+	return out
+
+
+## A cliff's top edge is not a square corner but a bullnose: the ground swells a little towards
+## the edge and rolls over it in a quarter-round, to tuck back into the face below. How far back
+## from the edge the swell starts, the round's radius, how high the swell stands and by how much
+## that wanders along the edge (so it is turf and stone, not a worktop), how far the crest sits
+## back from the face, and how far apart its cross-sections are.
+const NOSE_WIDTH := 0.5
+const NOSE_RADIUS := 0.2
+const NOSE_RISE := 0.075
+const NOSE_RISE_VARY := 0.055
+const NOSE_CREST := 0.05
+const NOSE_STEP := 0.5
+## Cliffs lower than this have no room for one.
+const NOSE_MIN_CLIFF := 0.7
+
+
+## The cliff tops a bullnose runs along, from gather()'s walls: every level top over a drop of
+## NOSE_MIN_CLIFF or more, but for those with a ledge's kerb on them already (`ledges`, as
+## gather filled it). Each is [from, to, height, inward, [ground colour, rock colour]].
+static func edge_segments(walls: Array, ledges: Array = []) -> Array:
+	var kerbed := {}
+	for ledge: Array in ledges:
+		var middle := ((ledge[0] as Vector2) + (ledge[1] as Vector2)) * 0.5
+		kerbed[_key(Vector3(middle.x, ledge[2], middle.y))] = true
+	var found: Array = []
+	for wall: Array in walls:
+		var top: float = wall[2]
+		if not is_equal_approx(top, wall[3]) or top - maxf(wall[4], wall[5]) < NOSE_MIN_CLIFF:
+			continue
+		var a: Vector2 = wall[0]
+		var b: Vector2 = wall[1]
+		if a.distance_squared_to(b) < 0.0001:
+			continue
+		var middle := (a + b) * 0.5
+		if kerbed.has(_key(Vector3(middle.x, top, middle.y))):
+			continue
+		var outward := Vector2((wall[6] as Vector3).x, (wall[6] as Vector3).z)
+		found.append([a, b, top, -outward, [wall[8], wall[7]]])
+	return found
+
+
+## The bullnoses along `paths` (ledge_paths, not smoothed), drawn with the terrain's own
+## material as the turf that hangs down the face below (see the shader's bullnose). Nothing is cut away for them: they lie over the
+## ground's edge and hang a little over the face, so the terrain and its collider are as they
+## were. `origin` is the chunk's place on the map (x, z), so the wander in their height carries
+## on from one chunk to the next, and `span` the chunk's width, to know an end at its border
+## from an end in the open (which tapers away).
+static func build_bullnose(paths: Array, origin: Vector2, span: float,
+		paint: GroundPaint = null) -> ArrayMesh:
+	return mesh_or_null(bullnose_arrays(paths, origin, span, paint))
+
+
+## build_bullnose's arrays, with nothing that needs the main thread; empty if there is no edge.
+static func bullnose_arrays(paths: Array, origin: Vector2, span: float,
+		paint: GroundPaint = null) -> Array:
+	if paths.is_empty():
+		return []
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var others := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var indices := PackedInt32Array()
+	const RING := 7
+	for path: Array in paths:
+		var points: PackedVector2Array = path[0]
+		var inward: PackedVector2Array = path[1]
+		var y: float = path[2]
+		var closed: bool = path[3]
+		var tints: Array = path[4]
+		var count := points.size()
+		var along := PackedFloat32Array([0.0])
+		for i in range(1, count):
+			along.append(along[i - 1] + points[i].distance_to(points[i - 1]))
+		var length := along[count - 1]
+		var first := vertices.size()
+		for i in count:
+			var p := points[i]
+			var w := p + origin
+			## The wander: slow swells with quicker ones on them, from where the point is.
+			var wave := 0.55 * sin(w.x * 1.31 + w.y * 0.73) + 0.3 * sin(w.x * 2.9 - w.y * 2.3 + 1.7) \
+					+ 0.15 * sin(w.x * 6.1 + w.y * 5.3 + 0.4)
+			var rise := NOSE_RISE + NOSE_RISE_VARY * wave
+			var radius := NOSE_RADIUS * (1.0 + 0.22 * sin(w.x * 0.9 - w.y * 1.6 + 4.0))
+			var width := NOSE_WIDTH * (1.0 + 0.2 * sin(w.x * 1.7 + w.y * 1.1 + 2.0))
+			if not closed:
+				## An end in the open sinks away; one at the chunk's border meets the next chunk's.
+				for end: int in [0, count - 1]:
+					var tip := points[end]
+					var at_border := tip.x < 0.02 or tip.y < 0.02 or tip.x > span - 0.02 or tip.y > span - 0.02
+					if not at_border:
+						var from_end := along[i] if end == 0 else length - along[i]
+						var fade := smoothstep(0.0, 0.8, from_end)
+						rise *= fade
+						radius *= lerpf(0.35, 1.0, fade)
+			var n := inward[i]
+			var out := -n.normalized()
+			## The section, from the plateau out: (how far out from the face, how far above the
+			## ground). The mitred normal keeps it the same width round a corner.
+			var section: Array[Vector2] = [
+				Vector2(-width, 0.0),
+				Vector2(-width * 0.5, rise * 0.72),
+				Vector2(-NOSE_CREST, rise),
+				Vector2(-NOSE_CREST + radius * 0.5, rise - radius * 0.134),
+				Vector2(-NOSE_CREST + radius * 0.866, rise - radius * 0.5),
+				Vector2(-NOSE_CREST + radius, rise - radius),
+				Vector2(0.0, rise - radius * 1.9),
+			]
+			var here: Color = tints[0]
+			var beside: Color = tints[1]
+			if paint != null:
+				var onto := p + n * 0.3
+				var tile := paint.tile_of(Vector2i(floori(onto.x / TILE_SIZE), floori(onto.y / TILE_SIZE)), y)
+				var spot := Vector3(p.x, y, p.y)
+				here = paint.tint(here, spot, GroundPaint.Kind.GROUND, tile)
+				beside = paint.tint(beside, spot, GroundPaint.Kind.CLIFF, tile)
+			for k in RING:
+				var at := section[k]
+				var flat := p - n * at.x
+				vertices.append(Vector3(flat.x, y + at.y, flat.y))
+				var slope := section[mini(k + 1, RING - 1)] - section[maxi(k - 1, 0)]
+				var facing := Vector2(-slope.y, slope.x).normalized()
+				normals.append(Vector3(out.x * facing.x, facing.y, out.y * facing.x).normalized())
+				colors.append(here)
+				others.append(beside.r)
+				others.append(beside.g)
+				others.append(beside.b)
+				others.append(beside.a)
+				## As the ground under it is: on the lip at the edge, less so further back.
+				uvs.append(Vector2(0.55 if k == 0 else 1.0, 0.0))
+				## How far over it is, for the shader to bring the turf in by: from the ground's
+				## own look at the inner edge to the turf that hangs down the face.
+				uv2s.append(Vector2(0.0, 0.2 + 0.25 * ([0.0, 0.6, 1.0] as Array[float])[mini(k, 2)]))
+		var spans := count if closed else count - 1
+		for i in spans:
+			var j := (i + 1) % count
+			for k in RING - 1:
+				var a := first + i * RING + k
+				var b := first + j * RING + k
+				var c := first + j * RING + k + 1
+				var d := first + i * RING + k + 1
+				for triangle: Array in [[a, b, c], [a, c, d]]:
+					var cross := (vertices[triangle[1]] - vertices[triangle[0]]).cross(
+							vertices[triangle[2]] - vertices[triangle[0]])
+					## Godot draws the clockwise side: the side the normals are on.
+					if cross.dot(normals[triangle[0]] + normals[triangle[1]] + normals[triangle[2]]) > 0.0:
+						triangle = [triangle[0], triangle[2], triangle[1]]
+					indices.append_array(PackedInt32Array(triangle))
+	if indices.is_empty():
+		return []
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	arrays[Mesh.ARRAY_CUSTOM0] = others
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
 
 
 ## Drops the points in the middle of a straight stretch, which smoothing would only multiply.
@@ -552,8 +856,13 @@ static func _path_normals(points: PackedVector2Array, closed: bool) -> PackedVec
 ## The lips along the ledges: low stone kerbs following the cliff's edge in smooth curves,
 ## drawn with the terrain's own material (rock on their sides, the rim's dirt on top).
 static func build_ledges(paths: Array, biome: BiomeData) -> ArrayMesh:
+	return mesh_or_null(ledge_arrays(paths, biome))
+
+
+## build_ledges' arrays; empty if there are no ledges.
+static func ledge_arrays(paths: Array, biome: BiomeData) -> Array:
 	if paths.is_empty():
-		return null
+		return []
 	var rock := Season.cliff_color(biome.id, biome.cliff_color)
 	rock.a = 0.0
 	var ground: Array = []
@@ -615,7 +924,7 @@ static func build_ledges(paths: Array, biome: BiomeData) -> ArrayMesh:
 				var b := inner[end] if end == 0 else outer[end]
 				walls.append([a, crown, top - LEDGE_BEVEL, top, y, y, Vector3(cap.x, 0.0, cap.y), shade, shade])
 				walls.append([crown, b, top, top - LEDGE_BEVEL, y, y, Vector3(cap.x, 0.0, cap.y), shade, shade])
-	return _commit(ground, walls)
+	return _commit_arrays(ground, walls)
 
 
 ## The invisible walls standing on the ledges' inner faces, for a StaticBody3D on LAYER_LEDGE.
@@ -646,6 +955,10 @@ static func ledge_shape(paths: Array) -> ConcavePolygonShape3D:
 ## Writes out the ground triangles and wall quads, marking each ground vertex that sits on a
 ## wall's lip or at its foot so the shader can blend the edge.
 static func _commit(ground: Array, walls: Array, paint: GroundPaint = null) -> ArrayMesh:
+	return mesh_from(_commit_arrays(ground, walls, paint))
+
+
+static func _commit_arrays(ground: Array, walls: Array, paint: GroundPaint = null) -> Array:
 	var lips := {}
 	var feet := {}
 	for wall: Array in walls:
@@ -674,7 +987,7 @@ static func _commit(ground: Array, walls: Array, paint: GroundPaint = null) -> A
 		var tile := Vector2i.ZERO
 		if paint != null:
 			var middle := ((tri[0] as Vector3) + (tri[1] as Vector3) + (tri[2] as Vector3)) / 3.0
-			tile = Vector2i(floori(middle.x / TILE_SIZE), floori(middle.z / TILE_SIZE))
+			tile = paint.tile_of(Vector2i(floori(middle.x / TILE_SIZE), floori(middle.z / TILE_SIZE)), middle.y)
 		if tri.size() > 6 and tri[6] is bool:
 			## A plain tile's quad, already facing up and nowhere near an edge.
 			for i in 3:
@@ -718,16 +1031,29 @@ static func _commit(ground: Array, walls: Array, paint: GroundPaint = null) -> A
 		var b: Vector2 = wall[1]
 		var outward: Vector3 = wall[6]
 		var direction := (b - a).normalized()
+		## How far along it each end is: a wall that is one of a long run says so itself.
+		var along_a: float = wall[9] if wall.size() > 9 else a.dot(direction)
+		var along_b := along_a + a.distance_to(b)
 		## Corners: top of a, top of b, foot of b, foot of a. Each carries how far along the wall
 		## it is, its height above the foot and its depth below the lip.
 		var corners: Array = [
-			[Vector3(a.x, wall[2], a.y), a.dot(direction), wall[2] - wall[4], 0.0],
-			[Vector3(b.x, wall[3], b.y), b.dot(direction), wall[3] - wall[5], 0.0],
-			[Vector3(b.x, wall[5], b.y), b.dot(direction), 0.0, wall[3] - wall[5]],
-			[Vector3(a.x, wall[4], a.y), a.dot(direction), 0.0, wall[2] - wall[4]],
+			[Vector3(a.x, wall[2], a.y), along_a, wall[2] - wall[4], 0.0],
+			[Vector3(b.x, wall[3], b.y), along_b, wall[3] - wall[5], 0.0],
+			[Vector3(b.x, wall[5], b.y), along_b, 0.0, wall[3] - wall[5]],
+			[Vector3(a.x, wall[4], a.y), along_a, 0.0, wall[2] - wall[4]],
 		]
-		for triangle in [[0, 1, 2], [0, 2, 3]]:
-			var picked: Array = [corners[triangle[0]], corners[triangle[1]], corners[triangle[2]]]
+		var triangles: Array = [[corners[0], corners[1], corners[2]], [corners[0], corners[2], corners[3]]]
+		if wall.size() > 10:
+			## A face with a doorway cut in it (cut_arch) comes as its own triangles.
+			triangles = []
+			for cut: Array in wall[10]:
+				var made: Array = []
+				for point: Vector2 in cut:
+					var spot := a + direction * point.x
+					made.append([Vector3(spot.x, point.y, spot.y), along_a + point.x,
+							point.y - wall[4], wall[2] - point.y])
+				triangles.append(made)
+		for picked: Array in triangles:
 			var p0: Vector3 = picked[0][0]
 			var cross := ((picked[1][0] as Vector3) - p0).cross((picked[2][0] as Vector3) - p0)
 			if cross.length_squared() < 0.000001:
@@ -740,7 +1066,8 @@ static func _commit(ground: Array, walls: Array, paint: GroundPaint = null) -> A
 			var owner := Vector2i.ZERO
 			if paint != null:
 				var inside := (a + b) * 0.5 - Vector2(outward.x, outward.z) * 0.3
-				owner = Vector2i(floori(inside.x / TILE_SIZE), floori(inside.y / TILE_SIZE))
+				owner = paint.tile_of(Vector2i(floori(inside.x / TILE_SIZE), floori(inside.y / TILE_SIZE)),
+						maxf(wall[2], wall[3]))
 			for corner: Array in picked:
 				vertices.append(corner[0])
 				normals.append(outward)
@@ -766,10 +1093,7 @@ static func _commit(ground: Array, walls: Array, paint: GroundPaint = null) -> A
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_CUSTOM0] = others
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
-			Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	return mesh
+	return arrays
 
 
 ## Puts a ground triangle's points in the winding Godot draws as the front face when seen from
@@ -794,6 +1118,11 @@ static func _key(point: Vector3) -> Vector3i:
 ## close off what would otherwise be an open edge with the sky showing under it. For a mesh with
 ## no collider: the next chunk's ground is what is walked on there.
 static func build_skirts(terrain: TerrainData, biome: BiomeData) -> ArrayMesh:
+	return mesh_or_null(skirt_arrays(terrain, biome))
+
+
+## build_skirts' arrays; empty if there is no skirt.
+static func skirt_arrays(terrain: TerrainData, biome: BiomeData) -> Array:
 	var size := terrain.size
 	var cliff := Season.cliff_color(biome.id, biome.cliff_color)
 	cliff.a = 0.0
@@ -817,8 +1146,48 @@ static func build_skirts(terrain: TerrainData, biome: BiomeData) -> ArrayMesh:
 			walls.append([a, b, top * STEP_HEIGHT, top * STEP_HEIGHT, below * STEP_HEIGHT,
 					below * STEP_HEIGHT, Vector3(out.x, 0.0, out.y), cliff, cliff])
 	if walls.is_empty():
-		return null
-	return _commit([], walls)
+		return []
+	return _commit_arrays([], walls)
+
+
+## The chunk's ground as it looks from far off: its level every few tiles, joined up, with a skirt
+## down to the sea bed all round.
+static func build_far_ground(terrain: TerrainData, biome: BiomeData) -> ArrayMesh:
+	var step := 4
+	var cells := terrain.size / step
+	var high := Season.ground_color(biome.id, biome.ground_color)
+	var low := Season.ground_color(biome.id, biome.low_color)
+	var rock := Season.cliff_color(biome.id, biome.cliff_color)
+	high.a = 0.0
+	low.a = 0.0
+	rock.a = 0.0
+	var at := func(x: int, z: int) -> Vector3:
+		var level := terrain.level(mini(x * step, terrain.size - 1), mini(z * step, terrain.size - 1))
+		if level == HOLE:
+			level = terrain.base_level
+		return Vector3(x * step * TILE_SIZE, level * STEP_HEIGHT, z * step * TILE_SIZE)
+	var ground: Array = []
+	var walls: Array = []
+	for z in cells:
+		for x in cells:
+			var p: Array[Vector3] = [at.call(x, z), at.call(x + 1, z), at.call(x + 1, z + 1), at.call(x, z + 1)]
+			for corners: Array in [[0, 1, 2], [0, 2, 3]]:
+				var a := p[corners[0]]
+				var b := p[corners[1]]
+				var c := p[corners[2]]
+				var rise := maxf(a.y, maxf(b.y, c.y)) - minf(a.y, minf(b.y, c.y))
+				var color := high if minf(a.y, minf(b.y, c.y)) >= terrain.base_level * STEP_HEIGHT - 0.01 else low
+				ground.append([a, b, c, rock if rise > STEP_HEIGHT * 1.5 else color, rock, false])
+	for i in cells:
+		for edge: Array in [[at.call(i, 0), at.call(i + 1, 0), Vector3.FORWARD],
+				[at.call(i, cells), at.call(i + 1, cells), Vector3.BACK],
+				[at.call(0, i), at.call(0, i + 1), Vector3.LEFT],
+				[at.call(cells, i), at.call(cells, i + 1), Vector3.RIGHT]]:
+			var a: Vector3 = edge[0]
+			var b: Vector3 = edge[1]
+			var foot := VOID_DEPTH * STEP_HEIGHT * 0.5
+			walls.append([Vector2(a.x, a.z), Vector2(b.x, b.z), a.y, b.y, foot, foot, edge[2], rock, high])
+	return _commit(ground, walls)
 
 
 ## A black floor sealing the bottom of every pit.
@@ -863,7 +1232,7 @@ static func make_void_material() -> StandardMaterial3D:
 	return material
 
 
-## One material for all the ground in the match, so SnowTrails can hand every chunk the same
+## One material for all the ground in the match, so GroundTrails can hand every chunk the same
 ## track texture by setting it once.
 static var _material: ShaderMaterial
 
@@ -875,6 +1244,7 @@ static func make_material() -> ShaderMaterial:
 		if ComicLook.enabled:
 			## Flat ground is all rim at a low angle: the rim light is for figures.
 			_material.set_shader_parameter("rim_strength_comic", 0.0)
+			_material.set_shader_parameter("relief_is_normal", false)
 	return _material
 
 

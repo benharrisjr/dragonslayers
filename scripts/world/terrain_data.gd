@@ -63,6 +63,11 @@ var spans: Array[Vector4i] = []
 var owner: PackedByteArray
 ## How the ground is coloured, blended across borders; null without a map round the chunk.
 var paint: GroundPaint
+## The slopes whose foot and top are different chunks' ground, by tile, for the paint to run one
+## into the other up them: {"foot" (how far along "way" it starts), "way", "length", "low" and
+## "high" (owners, as above), "blended" (whether the top takes the colours its chunk's own ground
+## is blended to, rather than plainly its own)}.
+var slope_blends: Dictionary = {}
 ## Per tile: 1 where one of the map's paths runs (PathNetwork), which scenery keeps off.
 ## `lake_shape` is the lake's outline, where the chunk has one (WorldGenerator.lake_scale); empty elsewhere.
 var path: PackedByteArray
@@ -307,13 +312,21 @@ var _gather_weights := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
 static var _weights := PackedFloat32Array()
 
 
+## Works out what every terrain shares. Called before terrains are worked on from several
+## threads at once (GameWorld.build), none of which may be the one to fill it in.
+static func warm() -> void:
+	if _weights.is_empty():
+		var weights := PackedFloat32Array()
+		for place in SUB:
+			for d in [-1, 0, 1]:
+				weights.append(_spline(float(place) / SUB - d - 0.5))
+		_weights = weights
+
+
 ## Fills the gather arrays with what counts at lattice point (px, pz) (see lattice) and returns how
 ## many there are.
 func _gather(px: int, pz: int) -> int:
-	if _weights.is_empty():
-		for place in SUB:
-			for d in [-1, 0, 1]:
-				_weights.append(_spline(float(place) / SUB - d - 0.5))
+	warm()
 	if _smooth_tiles.size() != size * size:
 		_smooth_tiles.resize(size * size)
 		for z in size:

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b25hl0ul7nijg"
+path="res://.godot/imported/wheelbarrow.obj-fcc521b5394f92581cb0afc697b398b3.mesh"
+
+[deps]
+
+files=["res://.godot/imported/wheelbarrow.obj-fcc521b5394f92581cb0afc697b398b3.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/12 - June 2026 - Farmers/assets/obj/wheelbarrow.obj"
+dest_files=["res://.godot/imported/wheelbarrow.obj-fcc521b5394f92581cb0afc697b398b3.mesh", "res://.godot/imported/wheelbarrow.obj-fcc521b5394f92581cb0afc697b398b3.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

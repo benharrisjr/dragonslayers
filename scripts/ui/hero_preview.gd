@@ -62,8 +62,7 @@ func _init(side: Vector2 = Vector2(260, 250)) -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.75, 0.78, 0.85)
 	environment.ambient_light_energy = 0.7
-	environment.adjustment_enabled = true
-	environment.adjustment_saturation = GameWorld.SATURATION
+	PostProcess.grade(environment)
 	var world_environment := WorldEnvironment.new()
 	world_environment.environment = environment
 	_viewport.add_child(world_environment)
@@ -103,6 +102,10 @@ func show_hero(id: StringName) -> void:
 	_visual = CharacterVisual.new()
 	_stage.add_child(_visual)
 	_visual.build(archetype.model_path, archetype.weapon_paths)
+	## As the hero sets out: without what they have yet to find (the Archer's quiver).
+	var parts := ItemDB.parts(id, 0)
+	for part: String in parts:
+		_visual.set_part_shown(part, parts[part])
 	_clip = ""
 	_next_pastime()
 

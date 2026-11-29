@@ -112,6 +112,21 @@ func _draw() -> void:
 					Color(0.85, 0.7, 0.3))
 			_shape([Vector2(0.24, 0.66), Vector2(0.34, 0.76), Vector2(0.16, 0.92), Vector2(0.08, 0.84)],
 					Color(0.5, 0.33, 0.2))
+		ItemDB.SWORD_UP:
+			## A long, broad blade with a wide guard, and a spark at its tip.
+			_shape([Vector2(0.74, 0.06), Vector2(0.94, 0.26), Vector2(0.44, 0.72), Vector2(0.28, 0.56)], main)
+			_shape([Vector2(0.14, 0.46), Vector2(0.26, 0.36), Vector2(0.64, 0.74), Vector2(0.54, 0.86)],
+					Color(0.85, 0.7, 0.3))
+			_shape([Vector2(0.24, 0.66), Vector2(0.34, 0.76), Vector2(0.16, 0.94), Vector2(0.06, 0.84)],
+					Color(0.3, 0.4, 0.8))
+			_shape(_circle(Vector2(0.84, 0.16), 0.06), Color(1.0, 1.0, 0.9), false)
+		ItemDB.SHIELD_UP:
+			## A tall shield with a boss and a bright rim.
+			_shape([Vector2(0.12, 0.08), Vector2(0.88, 0.08), Vector2(0.88, 0.56), Vector2(0.5, 0.96),
+					Vector2(0.12, 0.56)], Color(0.92, 0.82, 0.4))
+			_shape([Vector2(0.2, 0.16), Vector2(0.8, 0.16), Vector2(0.8, 0.52), Vector2(0.5, 0.84),
+					Vector2(0.2, 0.52)], main, false)
+			_shape(_circle(Vector2(0.5, 0.44), 0.12), Color(0.92, 0.94, 1.0), false)
 		ItemDB.SHIELD:
 			_shape([Vector2(0.14, 0.12), Vector2(0.86, 0.12), Vector2(0.86, 0.5), Vector2(0.5, 0.92),
 					Vector2(0.14, 0.5)], main)
@@ -119,6 +134,21 @@ func _draw() -> void:
 					Vector2(0.44, 0.74)], Color(0.92, 0.94, 1.0), false)
 			_shape([Vector2(0.24, 0.36), Vector2(0.76, 0.36), Vector2(0.76, 0.48), Vector2(0.24, 0.48)],
 					Color(0.92, 0.94, 1.0), false)
+		ItemDB.MUG:
+			## A wooden mug with a handle and a head of froth.
+			_shape([Vector2(0.62, 0.36), Vector2(0.9, 0.38), Vector2(0.92, 0.72), Vector2(0.62, 0.76),
+					Vector2(0.62, 0.66), Vector2(0.8, 0.63), Vector2(0.79, 0.47), Vector2(0.62, 0.46)],
+					Color(0.5, 0.36, 0.22))
+			_shape([Vector2(0.14, 0.26), Vector2(0.66, 0.26), Vector2(0.64, 0.92), Vector2(0.16, 0.92)],
+					Color(0.62, 0.44, 0.26))
+			_shape([Vector2(0.14, 0.4), Vector2(0.66, 0.4), Vector2(0.66, 0.5), Vector2(0.14, 0.5)],
+					Color(0.45, 0.45, 0.5), false)
+			_shape([Vector2(0.15, 0.74), Vector2(0.65, 0.74), Vector2(0.65, 0.84), Vector2(0.15, 0.84)],
+					Color(0.45, 0.45, 0.5), false)
+			_shape([Vector2(0.08, 0.3), Vector2(0.1, 0.14), Vector2(0.26, 0.06), Vector2(0.4, 0.12),
+					Vector2(0.56, 0.06), Vector2(0.72, 0.16), Vector2(0.72, 0.3)], Color(1.0, 0.96, 0.84))
+			_shape([Vector2(0.2, 0.3), Vector2(0.3, 0.3), Vector2(0.28, 0.46), Vector2(0.22, 0.46)],
+					Color(1.0, 0.96, 0.84), false)
 		ItemDB.HOOKSHOT:
 			_shape([Vector2(0.1, 0.82), Vector2(0.18, 0.9), Vector2(0.56, 0.52), Vector2(0.48, 0.44)],
 					Color(0.4, 0.36, 0.33))

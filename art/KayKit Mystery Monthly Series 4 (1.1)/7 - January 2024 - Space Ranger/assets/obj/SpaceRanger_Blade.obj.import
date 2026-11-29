@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://grmvv52wkwmy"
+path="res://.godot/imported/SpaceRanger_Blade.obj-f3d66b1b51308452409efda97b61d57e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/SpaceRanger_Blade.obj-f3d66b1b51308452409efda97b61d57e.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/7 - January 2024 - Space Ranger/assets/obj/SpaceRanger_Blade.obj"
+dest_files=["res://.godot/imported/SpaceRanger_Blade.obj-f3d66b1b51308452409efda97b61d57e.mesh", "res://.godot/imported/SpaceRanger_Blade.obj-f3d66b1b51308452409efda97b61d57e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

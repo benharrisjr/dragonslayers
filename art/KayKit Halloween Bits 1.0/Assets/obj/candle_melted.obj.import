@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cle7w6t71wups"
+path="res://.godot/imported/candle_melted.obj-978d41b040d0cab2f20182ab4e4fc58f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/candle_melted.obj-978d41b040d0cab2f20182ab4e4fc58f.mesh"]
+
+source_file="res://art/KayKit Halloween Bits 1.0/Assets/obj/candle_melted.obj"
+dest_files=["res://.godot/imported/candle_melted.obj-978d41b040d0cab2f20182ab4e4fc58f.mesh", "res://.godot/imported/candle_melted.obj-978d41b040d0cab2f20182ab4e4fc58f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

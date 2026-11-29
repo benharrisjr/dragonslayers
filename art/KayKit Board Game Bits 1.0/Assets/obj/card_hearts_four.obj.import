@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dcfvl3iyjrpbd"
+path="res://.godot/imported/card_hearts_four.obj-11db6e7f37b9ffd1b672c703d2f7b4be.mesh"
+
+[deps]
+
+files=["res://.godot/imported/card_hearts_four.obj-11db6e7f37b9ffd1b672c703d2f7b4be.mesh"]
+
+source_file="res://art/KayKit Board Game Bits 1.0/Assets/obj/card_hearts_four.obj"
+dest_files=["res://.godot/imported/card_hearts_four.obj-11db6e7f37b9ffd1b672c703d2f7b4be.mesh", "res://.godot/imported/card_hearts_four.obj-11db6e7f37b9ffd1b672c703d2f7b4be.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

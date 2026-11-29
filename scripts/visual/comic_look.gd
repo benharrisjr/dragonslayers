@@ -6,12 +6,18 @@ extends Node
 
 const SHADER := "res://scripts/visual/comic_cell.gdshader"
 
+## Bolder bands for the trees, the dragon and the monsters. Seen from overhead, nearly all of
+## a figure faces the sun, so with the ground's bands it would sit in the lit tone and hardly
+## look drawn at all. Raising the line between the tones puts their flanks in the middle tone,
+## and the sides turned away in the shaded one.
+const BOLD := {"between_transfer": 0.68, "between_size": 0.18,
+		"tone_between": Color(0.42, 0.34, 0.33)}
+
 static var enabled := false
 
 ## The one at work, which keeps the converted materials (nothing static holds any).
 static var _current: ComicLook
 var _converted := {}
-var _shaders := {}
 
 
 static func start(main: Node) -> void:
@@ -26,8 +32,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	enabled = false
+	## Only the one at work turns the look off. The title screen's goes a moment after the match's
+	## has started (a freed scene leaves at the end of the frame), and used to turn it off for the
+	## whole match on its way out.
 	if _current == self:
+		enabled = false
 		_current = null
 
 
@@ -47,31 +56,52 @@ func _consider(id: int) -> void:
 		node.set("material", convert_material(node.get("material")))
 
 
-## Puts the comic version of each of a mesh's ordinary materials on it.
-static func apply(mesh: MeshInstance3D) -> void:
+## Whether a node is part of a monster or the dragon, which get BOLD bands.
+static func is_creature(node: Node) -> bool:
+	while node != null:
+		if node is Monster or node is Dragon:
+			return true
+		node = node.get_parent()
+	return false
+
+
+## Gives a comic material BOLD bands.
+static func embolden(material: ShaderMaterial) -> void:
+	for key: String in BOLD:
+		material.set_shader_parameter(key, BOLD[key])
+
+
+## Puts the comic version of each of a mesh's ordinary materials on it, with BOLD bands if `bold`
+## or it is part of a creature.
+static func apply(mesh: MeshInstance3D, bold := false) -> void:
 	if not enabled or mesh.mesh == null:
 		return
+	bold = bold or is_creature(mesh)
 	if mesh.material_override != null:
-		mesh.material_override = convert_material(mesh.material_override)
+		mesh.material_override = convert_material(mesh.material_override, bold)
 		return
 	for surface in mesh.mesh.get_surface_count():
 		var material := mesh.get_active_material(surface)
-		var comic := convert_material(material)
+		var comic := convert_material(material, bold)
 		if comic != material:
 			mesh.set_surface_override_material(surface, comic)
 
 
 ## The comic version of a material, or the material itself where it is not one to convert: glows
 ## (unshaded, but not the dragon, which is unshaded and textured), see-through things and anything with a shader of its own (see shader_for).
-static func convert_material(material: Material) -> Material:
+static func convert_material(material: Material, bold := false) -> Material:
 	var standard := material as BaseMaterial3D
-	if not enabled or _current == null or standard == null \
-			or standard.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED \
+	if not enabled or _current == null or standard == null:
+		return material
+	if standard.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED \
 			or (standard.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
 			and standard.albedo_texture == null):
+		## Left as it is -- and its shader kept, so the next bolt or blast does not compile it again.
+		ShaderKeep.hold(standard)
 		return material
-	if _current._converted.has(standard):
-		return _current._converted[standard]
+	var key := [standard, bold]
+	if _current._converted.has(key):
+		return _current._converted[key]
 	var comic := ShaderMaterial.new()
 	comic.shader = load(SHADER)
 	if standard.albedo_texture != null:
@@ -82,7 +112,9 @@ static func convert_material(material: Material) -> Material:
 	comic.set_shader_parameter("uv_offset", Vector2(standard.uv1_offset.x, standard.uv1_offset.y))
 	if standard.emission_enabled and standard.emission_texture == null:
 		comic.set_shader_parameter("emission_color", standard.emission * standard.emission_energy_multiplier)
-	_current._converted[standard] = comic
+	if bold:
+		embolden(comic)
+	_current._converted[key] = comic
 	return comic
 
 
@@ -90,9 +122,14 @@ static func convert_material(material: Material) -> Material:
 static func shader_for(shader: Shader) -> Shader:
 	if not enabled or _current == null:
 		return shader
-	if not _current._shaders.has(shader):
-		var comic := Shader.new()
-		comic.code = shader.code.replace("diffuse_burley", "diffuse_lambert") \
-				+ "\n#include \"res://scripts/visual/comic.gdshaderinc\"\n"
-		_current._shaders[shader] = comic
-	return _current._shaders[shader]
+	## Kept for as long as the game runs (ShaderKeep): a new copy for every match, or one for the
+	## title screen and another for the match, was compiled all over again each time.
+	var keep := ShaderKeep.keeper()
+	if keep != null and keep.comic.has(shader):
+		return keep.comic[shader]
+	var comic := Shader.new()
+	comic.code = shader.code.replace("diffuse_burley", "diffuse_lambert") \
+			+ "\n#include \"res://scripts/visual/comic.gdshaderinc\"\n"
+	if keep != null:
+		keep.comic[shader] = comic
+	return comic

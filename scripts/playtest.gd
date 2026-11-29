@@ -580,6 +580,9 @@ func _check_gear(player: PlayerCharacter, dummy: Monster) -> void:
 	player.set_alight(1.5)
 	await _settle(0.1)
 	_check("a player can be set alight", player.is_alight())
+	## Tried now, while they are certainly burning: thirteen waits of a tenth of a second each
+	## run a frame over, and at a low frame rate that is the whole second and a half.
+	var gear_refused := not player.dash() and not player.use_ability(-1)
 	var panic_from := player.global_position
 	var furthest := 0.0
 	var burning := 0.0
@@ -589,8 +592,7 @@ func _check_gear(player: PlayerCharacter, dummy: Monster) -> void:
 		furthest = maxf(furthest, _flat_distance(player.global_position, panic_from))
 	_check("a player on fire runs about with nobody touching the controls", furthest > 1.5,
 			"%.1f m" % furthest)
-	_check("a player on fire cannot use their gear",
-			not player.dash() and not player.use_ability(-1))
+	_check("a player on fire cannot use their gear", gear_refused)
 	await _settle(0.8)
 	_check("the fire goes out", not player.is_alight())
 	_check("and cost no health", player.health == alight_health)
@@ -995,7 +997,7 @@ func _check_mouse_look(player: PlayerCharacter) -> void:
 		return
 	var rig: PlayerCamera = screen.cameras[0]
 	var yaw_before := rig.yaw
-	var pitch_before := rig.pitch_offset
+	var pitch_before := rig.pitch
 	## Started through the same call _gui_input makes. Which pane a click lands in is Godot's
 	## own hit-testing and is not worth simulating; everything after that point is this game's
 	## code and is what these checks are for.
@@ -1014,7 +1016,7 @@ func _check_mouse_look(player: PlayerCharacter) -> void:
 
 	_parse_motion(Vector2(0.0, 80.0))
 	await get_tree().process_frame
-	_check("dragging tilts the camera", rig.pitch_offset > pitch_before)
+	_check("dragging tilts the camera", rig.pitch > pitch_before)
 
 	_parse_button(MOUSE_BUTTON_RIGHT, false)
 	await get_tree().process_frame
@@ -1112,11 +1114,14 @@ func _check_new_gear(player: PlayerCharacter) -> void:
 	player.visual.stop_action()
 	player.targeting.set_target(null)
 
-	# --- shop ---
+	# --- the Bug Collector ---
 	var town := world.chunk_of_biome(&"town")
-	_check("the town has a shop", town != null and town.shop != null)
+	_check("the town has a Bug Collector", town != null and town.shop != null)
 	if town != null and town.shop != null:
-		player.global_position = town.shop.global_position + Vector3(0.0, 0.4, 3.6)
+		var purse := GameState.gold
+		GameState.gold = 0
+		player.bugs = 2
+		player.global_position = town.shop.talk_position() + Vector3(0.0, 0.4, 0.4)
 		player.velocity = Vector3.ZERO
 		player.reset_physics_interpolation()
 		await _settle(0.5)
@@ -1124,27 +1129,106 @@ func _check_new_gear(player: PlayerCharacter) -> void:
 		await _settle(0.1)
 		Input.action_release("p0_interact")
 		await _settle(0.2)
-		_check("interact at the stall opens the shop", player.shop_open)
+		_check("interact at the counter starts the talk", player.shop_open
+				and player.shop == town.shop)
 		var stood := player.global_position
 		Input.action_press("p0_up")
 		await _settle(0.3)
 		Input.action_release("p0_up")
-		_check("the shopper stays put while it is open",
+		_check("the customer stays put while it is open",
 				_flat_distance(player.global_position, stood) < 0.3)
-		## The net is first on the list and free.
+		## Selling a bug is first on the list.
 		## A real key event rather than a forced action: the panel reads its buttons once per
 		## drawn frame, and only an event that came through the input queue is seen there.
 		_parse_key(KEY_SPACE, true)
 		await _settle(0.1)
 		_parse_key(KEY_SPACE, false)
 		await _settle(0.2)
-		_check("the buy button buys the free net", player.has_item(ItemDB.NET))
-		_check("and buying is not jumping", player.is_on_floor())
+		_check("the trade button sells a bug for gems", player.bugs == 1
+				and GameState.gold == ItemDB.BUG_VALUE, "%d bugs, %d gems" % [player.bugs, GameState.gold])
+		_check("and trading is not jumping", player.is_on_floor())
 		Input.action_press("p0_interact")
 		await _settle(0.1)
 		Input.action_release("p0_interact")
 		await _settle(0.2)
-		_check("interact again leaves the shop", not player.shop_open)
+		_check("interact again ends the talk", not player.shop_open)
+		## And the net, bought with the list's last offer, for the catching below.
+		GameState.gold = ItemDB.price(ItemDB.NET)
+		player.set_shop_open(true, town.shop)
+		await _settle(0.2)
+		_parse_key(KEY_A, true)
+		await _settle(0.1)
+		_parse_key(KEY_A, false)
+		await _settle(0.2)
+		_parse_key(KEY_SPACE, true)
+		await _settle(0.1)
+		_parse_key(KEY_SPACE, false)
+		await _settle(0.2)
+		_check("the Bug Collector sells the net", player.has_item(ItemDB.NET)
+				and GameState.gold == 0, "%d gems" % GameState.gold)
+		player.set_shop_open(false)
+		player.bugs = 0
+		GameState.gold = purse
+
+	# --- the shop ---
+	var keeper: Shop = null
+	for node in get_tree().get_nodes_in_group(Shop.GROUP):
+		var found := node as Shop
+		if found.kind == Shop.Kind.STORE and ShopRoom.is_store((found.get_parent() as Dungeon).dungeon_id):
+			keeper = found
+	_check("the town has a shop with a shopkeeper inside", town != null and town.store != null
+			and keeper != null)
+	if keeper != null:
+		var purse := GameState.gold
+		var first := ItemDB.SHOP_STOCK[0]
+		var second := ItemDB.SHOP_STOCK[1]
+		GameState.gold = ItemDB.price(second)
+		var had := player.has_item(second)
+		player.remove_item(second)
+		var back := player.global_position
+		player.global_position = keeper.talk_position() + Vector3(0.0, 0.4, 0.3)
+		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
+		await _settle(0.6)
+		var camera := main.split_screen.cameras[0] as PlayerCamera
+		var before := camera.camera.global_transform
+		Input.action_press("p0_interact")
+		await _settle(0.1)
+		Input.action_release("p0_interact")
+		await _settle(1.0)
+		_check("talking to the shopkeeper puts a cursor on the shelves", player.shop_open
+				and player.shop == keeper and keeper.pointed(player) == 0)
+		var pane := camera.camera.get_viewport().get_visible_rect().size
+		var wanted := keeper.view(pane.x / pane.y, camera.camera.fov, player.shop_covered)
+		_check("and turns the view to them",
+				camera.camera.global_position.distance_to(wanted.origin) < 0.1
+				and camera.camera.global_position.distance_to(before.origin) > 1.0)
+		_parse_key(KEY_D, true)
+		await _settle(0.1)
+		_parse_key(KEY_D, false)
+		await _settle(0.2)
+		_check("the stick moves the cursor to the next thing", keeper.pointed(player) == 1,
+				str(keeper.pointed(player)))
+		_parse_key(KEY_SPACE, true)
+		await _settle(0.1)
+		_parse_key(KEY_SPACE, false)
+		await _settle(0.2)
+		_check("the buy button buys what it is on, from the party's purse",
+				player.has_item(second) and GameState.gold == 0, "%s, %d gems" % [first, GameState.gold])
+		Input.action_press("p0_interact")
+		await _settle(0.1)
+		Input.action_release("p0_interact")
+		await _settle(1.0)
+		_check("leaving gives the player and the view back", not player.shop_open
+				and keeper.pointed(player) < 0
+				and camera.camera.global_position.distance_to(wanted.origin) > 1.0)
+		if not had:
+			player.remove_item(second)
+		GameState.gold = purse
+		player.global_position = back
+		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
+		await _settle(0.5)
 
 	# --- bug net ---
 	_check("the town has bugs", town != null and town.bugs != null and town.bugs.count() > 0)
@@ -1582,6 +1666,46 @@ func _check_dungeons(player: PlayerCharacter) -> void:
 		if entrance != null:
 			await _through(player, entrance, id == &"well")
 
+	## The house in town: in at its door, and back out to the street.
+	var town: Chunk = (main.world as GameWorld).chunk_of_biome(&"town")
+	_check("the town has a house", town != null and town.house != null)
+	if town != null and town.house != null:
+		await _through(player, town.house, false)
+		_check("out of the house it is daylight again",
+				main.split_screen.cameras[0].camera.environment == null)
+		_check("and the view is the player's to turn again",
+				not is_equal_approx((main.split_screen.cameras[0] as PlayerCamera).pitch, PlayerCamera.DUNGEON_PITCH)
+				and not (main.split_screen.cameras[0] as PlayerCamera)._mask[0].visible)
+
+	## A locked door: shut without the key, opened by walking up to it with one.
+	var well := Dungeon.by_id(get_tree(), &"well")
+	if well != null and not well.doors.is_empty():
+		var door := well.doors[0]
+		var link := well.links[door.link]
+		var near := well.steps_from(well.area_at(well.entry_position()), [door.link])
+		var side: int = link["a"] if near.has(link["a"]) else link["b"]
+		var toward := (well.areas[side].get_center() - (link["at"] as Vector2)).normalized()
+		var stand := door.global_position + Vector3(toward.x, 0, toward.y) * 1.4
+		for chest in well.key_chests:
+			if chest.is_open:
+				chest.is_open = false
+		_place(player, stand, door.global_position)
+		await _settle(0.5)
+		_check("a locked door stays shut for a party with no key", not door.is_open and well.keys_held() == 0)
+		_place(player, well.key_chests[0].global_position + well.key_chests[0].global_basis.z * 2.4,
+				well.key_chests[0].global_position)
+		await _settle(0.3)
+		await _press("p0_interact")
+		_check("the key is in one of the dungeon's chests", well.key_chests[0].is_open and well.keys_held() == 1)
+		_place(player, stand, door.global_position)
+		await _settle(0.6)
+		_check("walking up to the door with the key unlocks it, and the key is spent",
+				door.is_open and well.keys_held() == 0)
+		_place(player, door.global_position - Vector3(toward.x, 0, toward.y) * 1.5, door.global_position)
+		await _settle(0.5)
+		_check("and the doorway can be walked through",
+				player.global_position.distance_to(door.global_position - Vector3(toward.x, 0, toward.y) * 1.5) < 1.0)
+
 	player.health = player.max_health
 	player.respawn_at(home - Vector3.UP * 1.5)
 	await _settle(0.5)
@@ -1603,15 +1727,15 @@ func _press(action: String) -> void:
 	await _settle(0.1)
 
 
-## In through `entrance` with the interact button and out again -- clearing the dungeon on the
-## way if `clear` is set.
+## In through `entrance` by walking into it and out again the same way -- clearing the dungeon
+## on the way if `clear` is set.
 func _through(player: PlayerCharacter, entrance: DungeonEntrance, clear: bool) -> void:
 	var id := entrance.dungeon_id
-	_place(player, entrance.exit_position().lerp(entrance.door_position(), 0.6),
-			entrance.door_position())
+	## Stood clear first, as anyone walking up to it has been.
+	_place(player, entrance.exit_position(), entrance.door_position())
+	await _settle(1.2)
+	_place(player, entrance.walk_position(), entrance.door_position())
 	await _settle(0.5)
-	await _press("p0_interact")
-	await _settle(0.4)
 	var inside := Dungeon.containing(get_tree(), player.global_position)
 	_check("%s: through the door and into its dungeon" % id, inside != null and inside.dungeon_id == id,
 			"%.1f m from the door" % player.global_position.distance_to(entrance.door_position()))
@@ -1619,6 +1743,45 @@ func _through(player: PlayerCharacter, entrance: DungeonEntrance, clear: bool) -
 		return
 	_check("%s: down there it is dark, not daylight" % id,
 			main.split_screen.cameras[0].camera.environment != null)
+	## The view is locked looking down from the south, on the room they are in and no further.
+	var view := main.split_screen.cameras[0] as PlayerCamera
+	var room := inside.area_at(player.global_position)
+	var reach := view.view_reach(view._room_distance)
+	var seen := inside.areas[room].grow(inside.wall_reach + PlayerCamera.ROOM_MARGIN_NORTH + 0.05)
+	var looked := inside.to_local(view._room_focus)
+	_check("%s: the view is locked top-down on the room, and does not see past its walls" % id,
+			is_equal_approx(view.pitch, PlayerCamera.DUNGEON_PITCH) and is_zero_approx(view.yaw)
+			and view._mask.size() == 4 and view._mask[0].visible and inside.visited.has(room)
+			and (reach.z * 2.0 > seen.size.x or (looked.x - reach.z >= seen.position.x
+			and looked.x + reach.z <= seen.end.x)),
+			"pitch %.0f, looking at %s in %s" % [view.pitch, looked, seen])
+	if not inside.cave and inside.links.size() > 0:
+		## Through the first doorway: the view slides over to the next room, and gets there.
+		var link := inside.links[0]
+		for candidate in inside.links:
+			if candidate["a"] == room or candidate["b"] == room:
+				link = candidate
+		var next: int = link["b"] if link["a"] == room else link["a"]
+		var into := inside.areas[next].get_center()
+		var door: Vector2 = link["at"]
+		var step := door + (into - door).normalized() * 2.0
+		var back := player.global_position
+		_place(player, inside.to_global(Vector3(step.x, 0.0, step.y)), back)
+		await _settle(0.15)
+		var sliding := view.is_sliding()
+		await _settle(PlayerCamera.SLIDE_TIME + 0.3)
+		_check("%s: going through a doorway slides the view to the next room" % id,
+				sliding and not view.is_sliding() and view._area == next and inside.visited.has(next),
+				"sliding %s, area %d of %d" % [sliding, view._area, next])
+		_place(player, back, back + Vector3.FORWARD)
+		await _settle(PlayerCamera.SLIDE_TIME + 0.3)
+	## The boxes a dungeon is laid out with are hidden under the kit's stone, and still solid.
+	var from := player.global_position + Vector3.UP * 1.0
+	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.LEFT * 60.0)
+	ray.exclude = [player.get_rid()]
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
+	_check("%s: its walls are solid" % id, not hit.is_empty() and player.global_position.y > -0.5,
+			"standing at %.1f" % player.global_position.y)
 	if clear:
 		await _clear(player, inside, entrance)
 	else:
@@ -1664,10 +1827,10 @@ func _clear(player: PlayerCharacter, dungeon: Dungeon, entrance: DungeonEntrance
 
 func _leave(player: PlayerCharacter, dungeon: Dungeon, entrance: DungeonEntrance) -> void:
 	var door := dungeon.exit_door()
+	_place(player, door.to_global(Vector3(0, 0.3, 4.0)), door.global_position)
+	await _settle(1.2)
 	_place(player, door.door_position(), door.global_position)
-	await _settle(1.1)
-	await _press("p0_interact")
-	await _settle(0.4)
+	await _settle(0.5)
 	_check("%s: out through the door and back beside the way in" % dungeon.dungeon_id,
 			Dungeon.containing(get_tree(), player.global_position) == null
 			and _flat_distance(player.global_position, entrance.exit_position()) < 2.5,

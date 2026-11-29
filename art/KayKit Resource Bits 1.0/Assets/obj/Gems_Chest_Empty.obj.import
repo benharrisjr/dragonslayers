@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://5o4yc6fjqhny"
+path="res://.godot/imported/Gems_Chest_Empty.obj-6b655cdcba51e6a1b73136c60d3e1ffd.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Gems_Chest_Empty.obj-6b655cdcba51e6a1b73136c60d3e1ffd.mesh"]
+
+source_file="res://art/KayKit Resource Bits 1.0/Assets/obj/Gems_Chest_Empty.obj"
+dest_files=["res://.godot/imported/Gems_Chest_Empty.obj-6b655cdcba51e6a1b73136c60d3e1ffd.mesh", "res://.godot/imported/Gems_Chest_Empty.obj-6b655cdcba51e6a1b73136c60d3e1ffd.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

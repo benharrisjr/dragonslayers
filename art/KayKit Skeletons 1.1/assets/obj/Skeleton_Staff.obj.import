@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dgnv6forg73ak"
+path="res://.godot/imported/Skeleton_Staff.obj-86d9da50b2489e0be3023867d1b00785.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Skeleton_Staff.obj-86d9da50b2489e0be3023867d1b00785.mesh"]
+
+source_file="res://art/KayKit Skeletons 1.1/assets/obj/Skeleton_Staff.obj"
+dest_files=["res://.godot/imported/Skeleton_Staff.obj-86d9da50b2489e0be3023867d1b00785.mesh", "res://.godot/imported/Skeleton_Staff.obj-86d9da50b2489e0be3023867d1b00785.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dd6oytygj6k0y"
+path="res://.godot/imported/desk_large_decorated.obj-cd3087b5a76d034d7d3138abbeb9dbde.mesh"
+
+[deps]
+
+files=["res://.godot/imported/desk_large_decorated.obj-cd3087b5a76d034d7d3138abbeb9dbde.mesh"]
+
+source_file="res://art/KayKit Furniture Bits 1.0/Assets/obj/desk_large_decorated.obj"
+dest_files=["res://.godot/imported/desk_large_decorated.obj-cd3087b5a76d034d7d3138abbeb9dbde.mesh", "res://.godot/imported/desk_large_decorated.obj-cd3087b5a76d034d7d3138abbeb9dbde.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

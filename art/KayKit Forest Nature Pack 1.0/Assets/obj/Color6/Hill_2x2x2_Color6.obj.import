@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://c1f3mjk0652eg"
+path="res://.godot/imported/Hill_2x2x2_Color6.obj-fdd21b713b1d4df1ef0a4bce1a973971.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Hill_2x2x2_Color6.obj-fdd21b713b1d4df1ef0a4bce1a973971.mesh"]
+
+source_file="res://art/KayKit Forest Nature Pack 1.0/Assets/obj/Color6/Hill_2x2x2_Color6.obj"
+dest_files=["res://.godot/imported/Hill_2x2x2_Color6.obj-fdd21b713b1d4df1ef0a4bce1a973971.mesh", "res://.godot/imported/Hill_2x2x2_Color6.obj-fdd21b713b1d4df1ef0a4bce1a973971.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

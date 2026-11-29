@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://sywsujysajul"
+path="res://.godot/imported/candy_A_pink.obj-217b664fc927c5ba0ac5df4afb8c67de.mesh"
+
+[deps]
+
+files=["res://.godot/imported/candy_A_pink.obj-217b664fc927c5ba0ac5df4afb8c67de.mesh"]
+
+source_file="res://art/KayKit Holiday Bits 1.0/Assets/obj/candy_A_pink.obj"
+dest_files=["res://.godot/imported/candy_A_pink.obj-217b664fc927c5ba0ac5df4afb8c67de.mesh", "res://.godot/imported/candy_A_pink.obj-217b664fc927c5ba0ac5df4afb8c67de.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

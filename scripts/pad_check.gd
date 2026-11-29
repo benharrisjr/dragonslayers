@@ -12,6 +12,8 @@ extends Node
 
 const DEVICE := 0
 const STEP_TIMEOUT := 8.0
+## How long a world may take to be built and shown.
+const LOAD_TIMEOUT := 60.0
 
 ## `--shots=DIR` saves a screenshot of each screen as it goes (needs a real window).
 var _shots_dir := ""
@@ -142,7 +144,8 @@ func _run() -> void:
 	await _tap(JOY_BUTTON_A)
 	await _shot("3b_lobby_ready")
 	await _tap(JOY_BUTTON_START)
-	_expect(await _until(func() -> bool: return main.in_match()),
+	## In a window the world is built over many frames, under the loading screen.
+	_expect(await _until(func() -> bool: return main.in_match(), LOAD_TIMEOUT),
 			"with everyone ready, Start begins the match")
 	await _wait(2.0)
 
@@ -186,14 +189,29 @@ func _run() -> void:
 	## Right stick turns and tilts the camera.
 	var camera: PlayerCamera = main.split_screen.cameras[0]
 	var yaw := camera.yaw
-	var pitch := camera.pitch_offset
+	var pitch := camera.pitch
 	_axis(JOY_AXIS_RIGHT_X, 1.0)
 	_axis(JOY_AXIS_RIGHT_Y, -1.0)
 	await _wait(0.3)
 	_axis(JOY_AXIS_RIGHT_X, 0.0)
 	_axis(JOY_AXIS_RIGHT_Y, 0.0)
 	_expect(not is_equal_approx(camera.yaw, yaw), "the right stick turns the camera")
-	_expect(camera.pitch_offset < pitch, "the right stick tilts the camera")
+	_expect(camera.pitch < pitch, "the right stick tilts the camera")
+	## Clicking it swings between overhead and behind the back.
+	_button(JOY_BUTTON_RIGHT_STICK, true)
+	await _wait(0.1)
+	_button(JOY_BUTTON_RIGHT_STICK, false)
+	await _wait(1.2)
+	var back := player.facing()
+	_expect(is_equal_approx(camera.pitch, PlayerCamera.BEHIND_PITCH)
+			and absf(angle_difference(camera.yaw, atan2(-back.x, -back.z))) < 0.05,
+			"clicking the right stick puts the camera behind the back")
+	_button(JOY_BUTTON_RIGHT_STICK, true)
+	await _wait(0.1)
+	_button(JOY_BUTTON_RIGHT_STICK, false)
+	await _wait(1.2)
+	_expect(is_equal_approx(camera.pitch, PlayerCamera.OVERHEAD_PITCH) and is_zero_approx(camera.yaw),
+			"clicking it again puts the camera overhead, north up")
 
 	## The three hotkeys, the bumpers, interact and the dash trigger.
 	_expect(await _fires(&"p0_item_1", JOY_BUTTON_X), "X is hotkey 1")
@@ -431,9 +449,9 @@ func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
 
-func _until(condition: Callable) -> bool:
+func _until(condition: Callable, timeout: float = STEP_TIMEOUT) -> bool:
 	var waited := 0.0
-	while waited < STEP_TIMEOUT:
+	while waited < timeout:
 		if condition.call():
 			return true
 		await get_tree().process_frame

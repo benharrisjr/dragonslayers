@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://btxt2wbqgsqwo"
+path="res://.godot/imported/paladin_hammer.obj-9cfd9610ff502f489fcb9f73b8dcf74f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/paladin_hammer.obj-9cfd9610ff502f489fcb9f73b8dcf74f.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/10 - April 2024 - Paladin/assets/obj/paladin_hammer.obj"
+dest_files=["res://.godot/imported/paladin_hammer.obj-9cfd9610ff502f489fcb9f73b8dcf74f.mesh", "res://.godot/imported/paladin_hammer.obj-9cfd9610ff502f489fcb9f73b8dcf74f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

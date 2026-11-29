@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bl2wwn01cv3h4"
+path="res://.godot/imported/scaffold_pillars_connected_torch.obj-77acd6d31b89c5a99b197a8900955494.mesh"
+
+[deps]
+
+files=["res://.godot/imported/scaffold_pillars_connected_torch.obj-77acd6d31b89c5a99b197a8900955494.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/scaffold_pillars_connected_torch.obj"
+dest_files=["res://.godot/imported/scaffold_pillars_connected_torch.obj-77acd6d31b89c5a99b197a8900955494.mesh", "res://.godot/imported/scaffold_pillars_connected_torch.obj-77acd6d31b89c5a99b197a8900955494.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

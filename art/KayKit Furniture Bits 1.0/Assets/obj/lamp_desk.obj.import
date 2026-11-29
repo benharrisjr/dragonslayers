@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://drt4pi5c0oqr8"
+path="res://.godot/imported/lamp_desk.obj-62245c5cb9094b053289e0d01c8fdfcc.mesh"
+
+[deps]
+
+files=["res://.godot/imported/lamp_desk.obj-62245c5cb9094b053289e0d01c8fdfcc.mesh"]
+
+source_file="res://art/KayKit Furniture Bits 1.0/Assets/obj/lamp_desk.obj"
+dest_files=["res://.godot/imported/lamp_desk.obj-62245c5cb9094b053289e0d01c8fdfcc.mesh", "res://.godot/imported/lamp_desk.obj-62245c5cb9094b053289e0d01c8fdfcc.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

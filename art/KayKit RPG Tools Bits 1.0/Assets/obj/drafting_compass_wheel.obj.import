@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://crqq5xueqk1e3"
+path="res://.godot/imported/drafting_compass_wheel.obj-143cf4183e81afd20f0169dca7341401.mesh"
+
+[deps]
+
+files=["res://.godot/imported/drafting_compass_wheel.obj-143cf4183e81afd20f0169dca7341401.mesh"]
+
+source_file="res://art/KayKit RPG Tools Bits 1.0/Assets/obj/drafting_compass_wheel.obj"
+dest_files=["res://.godot/imported/drafting_compass_wheel.obj-143cf4183e81afd20f0169dca7341401.mesh", "res://.godot/imported/drafting_compass_wheel.obj-143cf4183e81afd20f0169dca7341401.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

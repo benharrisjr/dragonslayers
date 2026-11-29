@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://csmq1hj7yw07y"
+path="res://.godot/imported/floor_tile_large_rocks.obj-b13caf263cfc538b602d2bc11e85a0be.mesh"
+
+[deps]
+
+files=["res://.godot/imported/floor_tile_large_rocks.obj-b13caf263cfc538b602d2bc11e85a0be.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/floor_tile_large_rocks.obj"
+dest_files=["res://.godot/imported/floor_tile_large_rocks.obj-b13caf263cfc538b602d2bc11e85a0be.mesh", "res://.godot/imported/floor_tile_large_rocks.obj-b13caf263cfc538b602d2bc11e85a0be.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

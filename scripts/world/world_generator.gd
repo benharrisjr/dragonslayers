@@ -247,7 +247,7 @@ static func plan(world_seed: int) -> Dictionary:
 		if highland_list.size() >= highland_cells.size():
 			break
 		highland_list.append(biome)
-	var ground_list: Array[StringName] = [&"lake", &"desert", &"temple"]
+	var ground_list: Array[StringName] = [&"lake", &"desert", &"temple", &"graveyard"]
 	for biome: StringName in ANYWHERE_BIOMES:
 		if not highland_list.has(biome):
 			ground_list.append(biome)
@@ -946,6 +946,9 @@ static func heightmap(biome: BiomeData, rng: RandomNumberGenerator,
 	var entrance: StringName = ctx.get("entrance", &"")
 	var room := 0 if entrance == &"" or entrance == &"desert" or entrance == &"lake" \
 			else BLUFF_ENTRANCE_ROOM
+	## The graveyard's cemetery wants the same square, whether or not a dungeon is here too.
+	if biome.id == &"graveyard":
+		room = BLUFF_ENTRANCE_ROOM
 	if room > 0 and not _has_open_square(terrain, room):
 		_make_room(terrain, room)
 	_raise_bluffs(terrain, biome, rng.seed, room)
@@ -1737,14 +1740,22 @@ static func _carve_terrace_ramp(terrain: TerrainData, side: int, lane: int, head
 		if beyond < low or (along == landing_lane and beyond != high):
 			return false
 	var rise := _rise_along(side, heading)
+	var above := _from_side(size, side, row + 1, landing_lane)
+	var below := _from_side(size, side, row, approach_lane)
+	var way := Vector2(0.0, heading) if side == 0 or side == 2 else Vector2(heading, 0.0)
+	var blend := {"way": way, "foot": lane if heading > 0 else -(lane + 1), "length": MOUNTAIN_RAMP,
+			"low": terrain.owner[below.y * size + below.x],
+			"high": terrain.owner[above.y * size + above.x], "blended": false}
 	for i in MOUNTAIN_RAMP:
 		var tile := _from_side(size, side, row, lane + i * heading)
 		var index := tile.y * size + tile.x
 		terrain.heights[index] = low + i
 		terrain.slopes[index] = rise
 		terrain.reserved[index] = 1
+		terrain.slope_blends[index] = blend
 	var top := _from_side(size, side, row, landing_lane)
 	terrain.heights[top.y * size + top.x] = high
+	terrain.owner[top.y * size + top.x] = blend["high"]
 	terrain.reserved[top.y * size + top.x] = 1
 	var foot := _from_side(size, side, row, approach_lane)
 	terrain.reserved[foot.y * size + foot.x] = 1
@@ -1910,6 +1921,9 @@ static func _carve_ramp(terrain: TerrainData, side: int, beyond: int, base: int,
 			if found:
 				break
 	terrain.ramps.append({"side": side, "start": start, "length": length})
+	var way := Vector2(ChunkMesher.NEIGHBOUR_DX[side], ChunkMesher.NEIGHBOUR_DZ[side])
+	var blend := {"way": way, "foot": (size if way.x + way.y > 0.0 else 0) - length, "length": length,
+			"low": 0, "high": -1, "side": side, "blended": true}
 	for depth in length + RAMP_LANDING:
 		## Up from this chunk's ground to the border, through the higher chunk's lobes, its top
 		## flush with the higher chunk's rim. A spare lane either side is kept clear, and the
@@ -1922,6 +1936,7 @@ static func _carve_ramp(terrain: TerrainData, side: int, beyond: int, base: int,
 			if on_ramp and depth < length:
 				terrain.heights[index] = beyond - 1 - depth
 				terrain.slopes[index] = _rise_outward(side)
+				terrain.slope_blends[index] = blend
 			elif depth >= length:
 				terrain.heights[index] = base
 				terrain.slopes[index] = TerrainData.Slope.FLAT

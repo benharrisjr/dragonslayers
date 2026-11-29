@@ -65,8 +65,11 @@ static func ally_targets(tree: SceneTree, caster: Combatant, radius: float) -> A
 static func apply(ability: AbilityData, attacker: Combatant, targets: Array[Combatant],
 		origin: Vector3) -> int:
 	var hits := 0
+	## Only what hurts hurts more: a shove or a heal stays what it is.
+	var damage := ability.damage + (attacker.damage_bonus() if attacker != null \
+			and ability.damage > 0 else 0)
 	for target in targets:
-		target.take_damage(ability.damage, origin, ability.knockback, ability.knockback_lift)
+		target.take_damage(damage, origin, ability.knockback, ability.knockback_lift)
 		hits += 1
 	return hits
 

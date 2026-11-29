@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dxrbidol8ox2s"
+path="res://.godot/imported/lollipop_brown.obj-c1431b05bab45c820d84c83cbe3aefba.mesh"
+
+[deps]
+
+files=["res://.godot/imported/lollipop_brown.obj-c1431b05bab45c820d84c83cbe3aefba.mesh"]
+
+source_file="res://art/KayKit Halloween Bits 1.0/Assets/obj/lollipop_brown.obj"
+dest_files=["res://.godot/imported/lollipop_brown.obj-c1431b05bab45c820d84c83cbe3aefba.mesh", "res://.godot/imported/lollipop_brown.obj-c1431b05bab45c820d84c83cbe3aefba.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

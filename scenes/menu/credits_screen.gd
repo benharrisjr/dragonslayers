@@ -12,6 +12,7 @@ const CREDITS: Array[Dictionary] = [
 		"Input prompts and cursors by Kenney (kenney.nl)",
 		"Water after binbun's Water with Caustics shader (godotshaders.com) -- License: CC0",
 		"Comic shading after the Comic Cell shader (godotshaders.com) -- License: CC0",
+		"Fire, explosion and magic effects by Binbun3D (bun3d.com) -- License: CC0",
 		"Grass after Toadile's Grass with Screen-Space Displacement shader (godotshaders.com) -- License: MIT",
 	]},
 	{"section": "Music", "entries": []},

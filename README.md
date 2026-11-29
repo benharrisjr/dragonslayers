@@ -38,6 +38,8 @@ $GODOT --path . -- --solo --give=lantern             # start with items
 $GODOT --path . -- --solo --world=new               # play in a new saved world (--world=N loads world N)
 $GODOT --path . -- --host --slots=1                 # host and start immediately
 $GODOT --path . -- --join=192.168.1.20              # join a host
+$GODOT --path . -- --solo --load-times              # print where the time to build the world goes
+$GODOT --path . -- --solo --world-hash              # print a fingerprint of the world built
 ```
 
 ## Controls
@@ -67,8 +69,9 @@ turns those claims into each player's input actions at runtime.
 | Gear panel | `I` | `Select` |
 | Gear wheel (quick-pick a usable) | hold `R`, `Q` / `E` to choose, let go of `R` | hold `LT`, point the right stick, let it go |
 | Target | click an enemy, or `Tab` / `Backspace` to cycle | `RB` / `LB` cycle |
-| Interact (chests, the shop) | `F` | d-pad up |
+| Interact (chests, the shopkeeper, the Bug Collector) | `F` | d-pad up |
 | Turn camera | drag with **right mouse**, or `Z` / `C` | right stick (also tilts) |
+| Camera: overhead / behind your back | `X` | click the right stick |
 | Map | `M` | -- |
 | Mute / unmute microphone (online) | `V` | -- |
 | Pause / options | `Esc` | `Start` |
@@ -100,9 +103,10 @@ menu actions. Select used to be the template's Report Bug button on a gamepad; i
 panel now, and `F7` still opens the report form.
 
 Dragging with the right mouse button captures the pointer and turns the camera freely — the right
-button does nothing else. Horizontally it does exactly what Z and C do, and vertically it tilts within a bounded range of whatever framing is
-active, so a drag never undoes the boss pull-back and never drops the view so low that the ledge
-you are about to be knocked off stops being visible.
+button does nothing else. Horizontally it does exactly what Z and C do, and vertically it tilts, from near the ground to almost
+straight down. `X` or a click of the right stick swings the camera between two set positions:
+overhead, north up, like a top-down 2D game (where every match starts), and low behind the hero's
+back. Turning by hand carries on from either, and stops a swing part way.
 
 Clicking an enemy both targets it and swings, so click-targeting never costs you a turn; a
 click that lands on nothing leaves the current target alone.
@@ -119,7 +123,7 @@ attack with no target selected aims at whatever is roughly in front of you.
 - **Armour** has three levels. Everyone starts at 0 (full damage); each armour upgrade raises it
   one level, for good: level 1 takes half damage, level 2 a quarter. Health stays whole points,
   so the armour keeps the remainder -- at level 1 every second point of damage lands, at level 2
-  every fourth. Upgrades are in the large chests and the bug shop (8 bugs); a shield still blocks
+  every fourth. Upgrades are in the large chests and the shop (80 to 100 gems); a shield still blocks
   first. The level shows under the hearts and on the hero: a shader dyes their clothes blue at
   level 1 and red at level 2 (`scripts/characters/cloth_tint.gdshader`). The KayKit heroes are
   painted from flat palette swatches, so the shader dyes strongly coloured cloth outright, gives
@@ -141,10 +145,10 @@ attack with no target selected aims at whatever is roughly in front of you.
 
   | Hero | Weapon | Attack | Charged attack |
   |---|---|---|---|
-  | Knight | sword and shield | A wide, quick slash. The only hero who can block. | Spin attack: everything within 4.2 m, all the way round. |
-  | Barbarian | two-handed axe | A slow, narrower chop with a big shove. | Whirlwind: a wider spin (5 m) that throws harder. |
+  | Knight | sword and shield | A wide, quick slash. The one hero who can block. | Spin attack: everything within 4.2 m, all the way round. |
+  | Barbarian | hand axe | A slow, narrower chop with a big shove. | Whirlwind: a wider spin (5 m) that throws harder. |
   | Thief | dagger | A short, narrow stab, fast enough to land three for the sword's two. | Knife flurry: ten knives flung out all round, 12 m. |
-  | Mage | staff | A glowing bolt of magic, 22 m. | Arcane ring: a ring of magic bursting out to 6.5 m, throwing back all it catches. |
+  | Mage | wand | A glowing bolt of magic, 22 m. | Arcane ring: a ring of magic bursting out to 6.5 m, throwing back all it catches. |
   | Archer | bow | An arrow, faster and longer (28 m) than the bolt, with a longer draw. | Arrow storm: twelve arrows loosed all round, 18 m. |
 
 - **Gear** is everything else, and a player can do exactly what they are carrying lets them do
@@ -157,30 +161,51 @@ attack with no target selected aims at whatever is roughly in front of you.
   | Lantern | usable | Drops a patch of fire that burns monsters and flammable scenery -- trees, grass, fences, crates -- and leaves the party alone. Lights the ground round whoever carries it at night and underground. |
   | Power Glove | usable | Lifts the rock in front of you; press again (or attack) to throw it. A thrown rock shatters where it lands, and whatever it lands on -- monster or fellow player, but not the thrower -- takes a point and is thrown back. |
   | Boomerang | usable | Flies 13 m out and comes back to hand, turning early at a wall or tree. Everything it passes through (monsters, the dragon, other players -- never the thrower) takes one point and a small shove and is stunned for 1.2 s; a stunned player cannot move or act. It cuts long grass and scatters leaves on the way. One in the air at a time. In the chests and the shop (4 bugs). |
-  | Bug Net | usable | Swing it at the bugs flying about to catch them. |
+  | Bug Net | usable | Swing it at the bugs flying about to catch them. Sold by the Bug Collector (10 gems), and in some chests. |
   | Fan | usable | A gust that shoves back everyone in front of you, friend or foe, without hurting them. |
   | Feather | static | Lets you jump. Without it the jump button does nothing. |
-  | Raft | static | Walk onto the river and you ride it on a raft; the current carries you downstream (over the waterfalls, too). In the chests and the shop (5 bugs). |
-  | Bombs | usable | Standing still, sets a bomb down at your feet; on the move, throws it like a rock. It sits where it lands and goes off after 2.2 s in an orange ball of fire reaching 3.2 m: two points and a hard shove to everyone inside, whoever lit it included. One out at a time; never runs out. Blows open the cracked wall in the plains. In the Old Well's big chest and the shop (6 bugs). |
+  | Raft | static | Walk onto the river and you ride it on a raft; the current carries you downstream (over the waterfalls, too). In the chests and the shop (50 gems). |
+  | Bombs | usable | Standing still, sets a bomb down at your feet; on the move, throws it like a rock. It sits where it lands and goes off after 2.2 s in an explosion reaching 3.2 m: two points and a hard shove to everyone inside, whoever lit it included. One out at a time; never runs out. Blows open the cracked wall in the plains. In the Old Well's big chest and the shop (6 bugs). |
   | Flippers | static | Swim in the lake and the sea instead of sinking: you float at the surface, swim at 70% speed, and swim straight out onto the shallows. Jump dives -- down for a moment, then back up -- which is how the lake's portal is reached. The river's current is still too strong. In Root Hollow's big chest. |
   | Boots | static | Hold dash to wind up into a sprint nearly twice walking pace; steer it with the stick (it turns wide) and let go to stop. |
   | Mirror | static | Online, your voice reaches anyone else holding a mirror at full volume, however far apart you are. Shop only. |
+  | Weapon Upgrade | used up | The next weapon in the hero's line, for good. It is the one in their hand from then on, a point harder a hit (charged attack included), and swung the way it is held. Knight: Greatsword (0.6 m more reach), then Royal Greatsword (3 points, 0.9 m). Barbarian: Great Axe, chopped with both hands (0.5 m more reach). Thief: Twin Daggers, one in each hand, stabbing together. Mage: Staff (the bolt flies 6 m further, and faster). Archer: Crossbow, shouldered and shot rather than drawn (6 m further, and faster). The Knight can take two, the others one. In the chests, the treasure caves and the shop (100 gems). |
+  | Off-hand Upgrade | used up | Something for the hero's other hand, for good. Knight: the next shield on the arm, Kite (covers 75 degrees each side instead of 60, a fifth of the shove), Tower (90 degrees, a tenth of the shove, half walking speed behind it instead of a third), Spiked (as the Tower, and a monster that strikes it from close by takes a point and is thrown back). Barbarian: a Mug, on the second button. A drink lasts 8 seconds: a third faster on their feet and every blow a point heavier, but every hit they take is a point heavier too (before armour). The mug is then empty, and full again 20 seconds after the drink. Thief: a Hand Crossbow, slung on the back and drawn to aim and loose the flurry as fourteen bolts, 20 m. Mage: a Spellbook, carried shut and opened to cast the ring, which reaches 9 m and throws harder. Archer: a Quiver on the back, and the storm is eighteen arrows. The Knight can take three, the others one. In the chests, the treasure caves and the shop (7 bugs). |
 
   The usables share one button, so which to keep ready is a choice made in the gear panel.
   A monster the hookshot bites is stunned for 0.3 s: it cannot move or swing, and a swing it
   was winding up is lost.
 - **Money is gems** (`Gem`): green worth 1, red 2, blue 5, purple 10 and a clear, glinting diamond
   25, each its own shape. A monster's or a chest's purse is paid in the largest that fit.
+  Each has its own shader (`scripts/world/gem.gdshader`): facets that flash white as it
+  spins, a glow from inside and a bright rim, with star-shaped glints winking round it.
+  Picking one up shows the party's gold at the top centre of your pane, beside that gem
+  spinning, for five seconds before it slides away (`GemTally`).
 - **Crates** stand about in rows of one to three in every chunk but the mountain. Anyone can pick
   one up with the interact button -- no glove needed -- and throw it; thrown, or hit with a blade,
   an arrow, a bolt or a bomb, it breaks open: sometimes nothing, sometimes a heart, most often a
   gem or a few (`LootArea.spawn_crate_loot`). They are not saved: a new session has them all back.
   `--goto=crate` stands you beside one, `--goto=gems` lays out one of every gem in front of it.
-- **Bugs and the shop.** Bugs fly about every chunk but the mountain (most in fields and
-  forest) and come back a while after being caught. They are each player's own, and are kept
-  through death. The stall in the middle of town (`F` / d-pad up beside it) trades them for
-  gear: the bug net is free, a heart container or a mirror is 3 bugs, and the rest cost 4 to 6
-  (`ItemDB.SHOP_STOCK`). Left / right chooses, jump or any attack button buys, interact leaves.
+- **Bugs and the Bug Collector.** Bugs fly about every chunk but the mountain (most in fields
+  and forest) and come back a while after being caught. They are each player's own, and are
+  kept through death. The Bug Collector stands at a counter under an awning in the middle of
+  town (`Shop.Kind.COLLECTOR`). Talk to them (`F` / d-pad up in front of the counter) and
+  they pay 5 gems a bug (`ItemDB.BUG_VALUE`) into the party's purse, one at a time or all at
+  once, and sell the bug net for 10. Left / right chooses, jump or any attack button trades,
+  interact leaves.
+- **The shop.** The building in town with the blue roof and the SHOP board over its door
+  (`DungeonEntrance.Kind.STORE`). Inside (`ShopRoom`) a counter runs from wall to wall with
+  the shopkeeper behind it and the stock on two shelves behind them, each thing with its price
+  in gems under it (`ItemDB.SHOP_STOCK`: 30 to 100). Talk to the shopkeeper across the counter
+  and your view turns to the shelves and your stick moves a cursor from one thing to the next
+  (up and down between the shelves); a strip along the bottom of your pane says what it is on,
+  what it costs and what the party has. Jump or any attack button buys it, out of the party's
+  purse. Interact (or dash, or the gear button) leaves: the view goes back and you have your
+  hero again. It stops nobody else -- two players can shop at once, each with a cursor in
+  their own colour. The secret shops behind cracked rock have the same counter and shelves.
+  `--capture-shop` opens the Bug Collector's list for a screenshot, `--capture-shop=store`
+  (or `=store:<item>`, `=cave`) the shopkeeper's shelves, and `--capture-room=store` stands
+  in the shop.
 - **Heart containers** add one heart for good (up to eight) and fill the bar. They are in the
   shop and in some large chests.
 - **Voice chat** (`scripts/audio/voice_chat.gd`) runs in online matches. Each machine's
@@ -226,6 +251,14 @@ them. A raft there passes under the plank bridges, and anyone riding one can hop
 everything that walks by tiles are unchanged; only the bed, the water and a raft's footing are
 drawn lower (`TerrainData.sinks`).
 
+Now and then a rubber duck (`duck.gd`, model `art/duck`) comes floating down the river: the
+host puts one on the water 16 to 40 m upstream of a player, flowing their way, every 50 to 110
+seconds, no more than two at a time (`river_ducks.gd`). It rides the current tile to tile, kept
+off the banks, and drops down the waterfalls with it. Anyone within 2.6 m takes it for 10
+gold, with a squeak -- from the bank, on a raft, or by fetching it with the boomerang or the
+hookshot when it is down in a canyon. It is gone after four minutes, or soon after it is out of
+the water. `--ducks` sends the first within a few seconds and prints where each is put down.
+
 The water is deep. Without a raft, anyone who falls or is knocked in is swept back to where they
 were last walking on safe footing, for half a heart; a skeleton that blunders in drowns. Safe
 footing is remembered every tenth of a second, on the move as well as standing still, wherever
@@ -258,23 +291,50 @@ hidden ones as the match starts.
 All the water -- river, sea and lake -- is one shader (`water.gdshader`, after binbun's CC0 "Water
 with Caustics" on godotshaders.com): the bed shows through it, bent by the waves and lit by
 caustics, it darkens with depth, and foam gathers on the waves and wherever it meets the shore.
+Its lighting, colours and foam are from binbun's later toon version of it (`water_toon.gdshader`,
+supplied with the project's assets): turquoise over deep blue, lit in bands with banded glints
+so it sits with the comic shading round it.
 Its four textures are tiling noise (`art/water/*.tres`). Added for this game: the river's waves
 ride the current (a two-phase flow map from the flow in the surface's vertex colours) and boil
 white under a waterfall, and still water too deep to stand in is shaded darker with a pale line
 along the drop. It reads the screen and depth textures, so it costs a screen copy per pane.
 
+**Effects.** Fire, the bomb's explosion and the mage's spells are Binbun3D's CC0 effect packs
+(bun3d.com), copied into `art/vfx/` and made ready by `scripts/visual/vfx.gd`: Flame FX for
+torches, the dragon's breath, burning ground (the dragon's and the lantern's) and a hero set
+alight; Explosion FX's ground explosion for the bomb; Elemental Magic FX's ring of fire, in the
+spell's purple, for the Arcane Ring; and the blue bolt from Magic Projectiles for the Magic Bolt.
+Changed from the packs: their glow is set for this game's (`*_GLOW`), their lights and sound
+players are taken out, and every particle part is turned into CPU particles (fitted when the
+game ran on the Compatibility renderer, where GPU particles cost nearly 2 ms a frame each;
+not yet tried again on Forward+). The explosion's shrapnel trails and sub-emitter sparks were
+cut from its scene for the same reason, and the flame shader skips dead particles, which CPU
+particles leave scaled to nothing where they died.
+
 **Comic shading.** Everything in the world is lit in three flat tones with a rim light
 (`scripts/visual/comic.gdshaderinc`, after the CC0 "Comic Cell" shader on godotshaders.com), put on
 materials by `ComicLook`. `--no-comic` turns it off.
 
+**Ground relief.** The ground, path and cliff textures are procedural (`scripts/world/terrain.gdshader`), and each has a
+height as well as a colour; the slope of that height bends the normal the light falls on. Under the
+comic shading it shades within a tone rather than choosing one. `relief` on the material sets how deep.
+
 **Day and night.** A day is 24 minutes (`DayNight`): the sun circles the world, 12 minutes above the
 horizon and 12 below, with the moon opposite. Night is dim and blue, never black. The host keeps the
 time, which is saved with the world. Dungeons are on a render layer of their own with their own light.
+The sky (`scripts/world/sky.gdshader`, adapted from the sky shader supplied with the project's
+assets) runs from day through sunset to night with the sun's height, with two layers of drifting
+cloud, stars at night, and the sun and moon as glowing discs; spring's overcast thickens the
+cloud and greys it all. DayNight hands it the sun's way rather than it reading the first light
+(the moon would be that all night). The haze thins the sky rather than hiding it
+(`fog_sky_affect` 0.3); the sky shows mostly from the low camera angles.
 
 **Paths and torches.** `PathNetwork` wears paths over the whole map joining every slope between
 chunks, the town and the mountain's road, drawn by the ground shader. Slopes between chunks are seven
 tiles wide with the path up the middle; on the mountain's one-tile ramps it is a narrow trail. Torches stand along them and
 burn from dusk to dawn; a pool of a dozen real lights follows the ones nearest the players.
+A torch's flame has its rising licks of fire only within 32 m of a player; further off it shows
+just the flame's steady core.
 
 **Seasons.** Every match is played in one of four seasons, rolled from the world seed (so every
 machine online gets the same one without sending it). The overhead map's title names it.
@@ -282,20 +342,56 @@ machine online gets the same one without sending it). The overhead map's title n
 | Season | Grassland (town, plains, fields, forest, lake) |
 |---|---|
 | Spring | Bright green, with drifts of flowers. |
-| Summer | Duller green, with patches of knee-high grass. Gusts of wind roll across it, it parts and splays round anyone walking through it, and it is cut down to stubble by melee swings, fire and shattering rocks. |
-| Fall | Orange ground, autumn trees, heaped leaf piles and loose leaves everywhere. Leaves flutter as anything passes and are kicked up by anyone walking through them -- they tumble and settle somewhere new, so a pile run through stays scattered. Swings and fan gusts throw them about, fire burns them (`leaf_field.gd`, `leaves.gdshader`). |
-| Winter | Snow and snow-covered trees. Everything walking through it leaves a track, which fills back in over about a minute. |
+| Summer | Duller green, with patches of knee-high grass: soft clumps of blades (BinbunGrass's look) in broad patches of light, mid and dark green. Gusts of wind roll across it, it bends away from anyone walking through it, and it is cut down to stubble by melee swings, fire and shattering rocks. |
+| Fall | Orange ground, golden pines, heaped leaf piles and loose leaves everywhere. Each leaf is a cupped sheet with one of fifty photographed dry leaves on it -- colour, outline, normal map and roughness, from the atlas in `art/leaves` (packed from the source set by `tools/pack_leaves.py`). Every broadleaf tree has a ring of its own dropped leaves heaped under the edge of its crown. Leaves flutter as anything passes and are kicked up by anyone walking through them -- they tumble and settle somewhere new, so a pile run through stays scattered. Swings and fan gusts throw them about, fire burns them (`leaf_field.gd`, `leaves.gdshader`). |
+| Winter | Snow and snow-covered trees. The snow lies in drifts, banked against the foot of cliffs. Everything walking through it ploughs a trough and leaves footprints in it, left and right, each with a ridge of pushed-up snow round it; they fill back in over about a minute. Fire melts it to the wet ground. |
+
+**Weather.** Each season has its own, on each machine for itself (none of it is sent), round
+the players on that machine and stopping for anyone underground. `--no-weather` turns it off.
+
+| Season | Weather |
+|---|---|
+| Spring | Rain (`weather.gd`, `precipitation.gdshader`). About 500 streaks fall round each player, a little aslant. Where each lands -- on the ground or on the water -- a ripple ring spreads and a few droplets jump up out of it. The sky is overcast (`DayNight.set_overcast`): grey, with thicker grey haze; the sun is dimmed behind the cloud, so shadows are faint or gone; and the colours are flatter. |
+| Summer | Heat. The distance shimmers, rising ripples worked into the depth-of-field pass, and looking towards the sun throws its glare across the picture: a bloom, a streak and a chain of coloured lens rings (`lens_flare.gdshader`), fading as the sun goes behind something or off the edge. Both follow the daylight. |
+| Fall | Wind (`wind.gd`). A gentle breeze over everything, its heading slowly swinging, and up to four gusts at a time sweeping past the players, each its own way, lifting leaves off the ground and carrying them. Where two gusts cross at more than 50 degrees the air between them starts turning: a whirlwind that spins the leaves it catches round and up into a column, wanders on and dies away after six to ten seconds. If none has formed for half a minute, a gust near a player twists into one. |
+| Winter | Snow. About 650 flakes drift and sway down round each player; each one that lands lies where it fell for 7 to 14 seconds before fading, so the ground round anyone standing in it gathers a scatter of fresh flakes. The fall's wind blows here too: the breeze carries the snow, gusts drive it sideways and whirlwinds spin it round and up in flurries, each flake taking up the wind a little at a time. The snow comes and goes over about two and a half minutes, from a few flakes to a heavy fall and back, and the wind blows harder (0.6 to 1.7 times the fall's) as it thickens. `--snow=0.2` holds it at one intensity (0 to 1). |
+
+Together they cost under a millisecond a frame with two panes.
+
+The trees are pines made in code (`pine_tree.gd`, `pine.gdshader`): a bark trunk and one to three
+layers of boughs, each a lobed skirt with rows of needle fringe growing out of it and past its rim,
+so the outline is needles rather than cones. The needle and bark textures and their normal maps are
+drawn at load as well. They stand in for the kits' conifers wherever the biome tables name one.
+
+Broadleaves and palms are made the same way and drawn with the same shader (`broad_tree.gd`). A
+broadleaf is a trunk with a few limbs and a crown of leafy lumps, edged with hanging cut-out leaves
+and lit as one round mass, so it shades in big flat tones. It grows among the pines in the town,
+plains, fields, lake and forest, and turns gold in the fall. A palm is a curving ringed trunk with
+a crown of drooping fronds (two folded strips of cut-out leaflets each) and a few nuts. Palms grow
+on the beach and stay green until winter. The biome tables name them as
+`procedural/tree-round` and `procedural/tree-palm`.
 
 The beach stays sand and the mountain stays rock all year; the desert and the temple ruins keep
 their own ground until winter, when they are snowed on too. Colours and tree swaps are in
-`scripts/world/season.gd`; the grass is `grass_field.gd` with `grass.gdshader` (after Toadile's MIT
-"Grass with Screen-Space Displacement": crossed-quad tufts with the blades cut out in the shader,
-noise-texture gusts, and shrinking away with distance; it bends from body positions handed in
+`scripts/world/season.gd`; the grass is `grass_field.gd` with `grass.gdshader`. Its look is
+BinbunGrass's (supplied with the project's assets): each tuft one quad turned to the camera --
+leaning back towards it rather than facing it fully, so from the high view it is seen nearly
+whole -- with one of four painted clumps from `art/grass_clumps/grass_clumps_atlas.png`, cut out
+with an ordered dither and coloured from a three-green palette (`GrassField.PALETTE`) by a noise
+laid over the world. Its movement is after Toadile's MIT "Grass with Screen-Space Displacement":
+noise-texture gusts and shrinking away with distance; it bends from body positions handed in
 each frame rather than the original's depth-buffer trick, which Godot 4 only allows on
-see-through materials); the tracks are
-`snow_trails.gd`, painted into a whole-map texture that `terrain.gdshader` reads. Nothing about
-the grass or the snow is sent between machines: each grows the same grass from the seed and
-sees the same swings and footsteps, so each cuts and tracks its own copy.
+see-through materials.
+
+Sand keeps footprints too, in every season it is not under snow: on the beach and in the desert,
+shallower than in snow and with no trough, rubbing out the wind's ripples where they fall. The
+tracks are `ground_trails.gd`: 6 cm to the pixel, kept only for the 16 m tiles of ground that have
+marks on them (each a layer of one array texture), and drawn by `terrain.gdshader` as relief --
+the sun lights one wall of a print and shades the other -- and as colour. Marks are not faded
+pixel by pixel: a layer holds how deep each would have been when the layer was first used, and the
+shader takes off how far marks have filled in since. Nothing about the grass or the tracks is
+sent between machines: each grows the same grass from the seed and sees the same swings and
+footsteps, so each cuts and tracks its own copy.
 
 A hero left standing for 8 seconds without moving or pressing anything drops into push-ups or
 sit-ups, swapping between them every so often (synced, so everyone sees it).
@@ -306,8 +402,21 @@ Sixteen 128 m chunks in a 4×4 grid, 512 m across, stepping down from the mounta
 |---|---|---|---|
 | Summit | the mountain, always on an edge of the map | platform at 75 m | mountain |
 | Highlands | the chunks touching the mountain | 21 m | temple, forest, plains, fields -- always a temple |
-| Ground | everything beyond those | 9 m | town, plains, fields, forest, desert, lake, temple -- always a lake, a desert and a temple |
+| Ground | everything beyond those | 9 m | town, plains, fields, forest, desert, lake, temple, graveyard -- always a lake, a desert, a temple and a graveyard |
 | Sea | two to four of the furthest chunks, in one connected stretch of coast | sand at 1.5 m, water line at 0.45 m | beach |
+
+**The graveyard** is dead trees and autumn pines over grey grass, with skeletons, and a fenced
+cemetery near its middle (`scripts/world/graveyard.gd`): an arch, a cobbled path to a crypt, rows
+of graves, pumpkins in the fall. It is built from KayKit's Halloween kit at scale 1 -- the kit is
+on a 2-unit grid, which is the tile -- on a flat square the generator keeps for it, off the paths.
+
+**Decor** (`scripts/world/decor_field.gd`) dresses every chunk last, from a generator of its
+own so it moves nothing placed from the seed: KayKit boulders, spires and rocks to lift, bushes
+and pebbles underfoot (MultiMeshes, no colliders), and stacks of logs, stone, ore or hay. The
+town's Bug Collector has goods stood beside the counter, cave doors have ore spilt by them, and treasure caves
+have a hoard round the chest (`CaveRoom._hoard`). The tables at the top of the file say what
+each biome gets; `scripts/world/kaykit.gd` has the packs' paths. `--capture-yard[=in|top|goods|rocks]`
+photographs them.
 
 **Everything essential can be walked to.** A player without the feather cannot jump, so a
 single 1.5 m step is a wall to them, and the generator is built around that:
@@ -375,11 +484,12 @@ single 1.5 m step is a wall to them, and the generator is built around that:
 `scripts/tests.gd` checks the promise directly: with no jump at all, a flood fill from the
 town reaches the dragon's platform, the sea and every chunk, across several seeds.
 
-The grid is walled in by invisible walls 120 m tall (`world_boundary.gd`), so nobody walks or is
-knocked off the map; there is no scenery beyond the edge. Only the chunks near the players on
+A high cliff with an overhanging lip stands all round the map (`world_boundary.gd`), except where
+the beach faces out: there the sea runs on to the horizon. Invisible walls 120 m tall stand at the
+sea's edge and behind the cliff, so nobody walks or is knocked off the map. Only the chunks near the players on
 this machine are drawn -- the one each stands in and the eight round it -- plus the mountain,
 which is always drawn so it stands on the horizon from anywhere (`GameWorld._update_drawn_chunks`).
-Hidden chunks keep running; their skeletons stay drawn, since they can follow a player out.
+A rough stand-in of its ground shows where a chunk is hidden. Hidden chunks keep running; their skeletons stay drawn, since they can follow a player out.
 Pits are sealed at the bottom by black
 caps, built as a separate mesh from the terrain so they are scenery rather than collision.
 
@@ -403,8 +513,9 @@ anything placed on the ground.
 
 `terrain.gdshader` textures everything procedurally, with no image files, tinted by each biome's
 own colours:
-- **Ground:** mottled.
-- **Cliff walls:** rock strata.
+- **Ground:** mottled. Green ground is painted with `art/ground/grass.png` as well, one repeat every 22 m with a second, larger and turned copy over it so the repeat does not show. Its light and dark patches are taken in full and its shifts of hue at half, around the ground's own colour, so biomes and seasons still colour it (`grass_…` in `terrain.gdshader`).
+- **Cliff tops:** a bullnose along every edge (`ChunkMesher.build_bullnose`): the ground swells a few centimetres towards the edge, rolls over it in a quarter-round and tucks back into the face, its height wandering along the edge. It is a mesh of its own laid over the edge, to look at only -- the terrain and its collider are unchanged. Edges that carry a ledge's stone kerb keep the kerb instead.
+- **Cliff walls:** upright columns and crevices of rock, with a few level cross joints. The pattern is read from the point's place in the world, not from how far along its own piece of wall it is, so it runs unbroken round corners and across chunk borders.
 - **Edges:** the ground hangs a ragged lip over each cliff top, the plateau's rim wears to dirt,
   rubble gathers at the foot, and ramps wear a path.
 
@@ -443,7 +554,7 @@ both on the ground and in the highlands).
 
 | Dungeon | Way in | How it opens | Big chest |
 |---|---|---|---|
-| The Old Well | the well beside the shop in town | always open | Bombs |
+| The Old Well | the well beside the Bug Collector in town | always open: jump over its wall and down the shaft to the portal at the bottom (the town's chest has the feather) | Bombs |
 | Root Hollow | a great tree in the fields | hit it -- a sword, an arrow, a bolt, a thrown rock or a bomb -- and a door opens in its trunk | Flippers |
 | The Sunken Sandvault | a big rock in the desert, on a slab of sand | lift it with the power glove: a stairwell goes down to a door | Armour |
 | Rubble Cave | a cracked wall set in a boulder in the plains | blow it open with a bomb | Heart container |
@@ -454,8 +565,11 @@ both on the ground and in the highlands).
 
 The well gives bombs and the tree gives flippers, and neither needs anything to get in, so
 every dungeon can be reached: bombs open the plains, flippers the lake, and the glove (from the
-chests or the shop) the desert. Going in or out is the interact button at the door ("Enter",
-"Leave"); you come out a few steps in front of the way in. Each player goes through on their
+chests or the shop) the desert. The well's shaft is cut through the ground under it (`ChunkMesher.cut_tile`), 4 m deep, and dropping 1.5 m down it goes through. Going in or out is otherwise walking into the doorway -- nothing is pressed, at the dungeons, the
+cliff doors or the way back out of either (`DungeonEntrance.walked_into`, `DoorSpot.walked_into`).
+You come out a few steps in front of the way in, and having come through a door you have to
+step clear of every doorway before one will take you again, so arriving beside the way back
+does not send you straight through it. Each player goes through on their
 own -- nobody is dragged along.
 
 Inside: rooms and corridors with skeletons and small chests, and at the end a **Skeleton
@@ -476,6 +590,103 @@ from here they are edited by hand.
 
 **Where they are.** All eight are built on every machine, off the east edge of the map (from
 x = 1400 m, 320 m apart), further apart than anything is drawn or simulated.
+
+**What they are built of.** The boxes are only the layout. When a dungeon is built
+(`Dungeon.build`), `DungeonKit.skin` hides every box under `Geometry` -- it goes on being what
+is walked on and into -- and stands KayKit's dungeon pack over it: flagged floors (large tiles
+and small, the odd one broken or grown over), wall pieces end to end along each wall box,
+stretched a little to its length and cut down to its height, and a stone pillar for each
+cylinder. Each box's own colour becomes a tint over the kit's grey, so the desert's dungeon is
+still sandstone and the lake's still blue. `DungeonKit.dress` then stands things against the
+walls of the rooms and hangs banners, shelves and shields on them, by a theme for each dungeon
+(`DungeonKit.THEMES`: barrels and kegs down the well, bookcases in the temples, rocks in the
+forest's burrow), clear of the halls' mouths and of every marker and brazier. It is all from the
+dungeon's name, so it is the same on every machine -- the things on the floor are solid. The
+rooms behind the cliff doors are built the same way (`CAVE_THEMES`). To change a layout, edit
+the boxes; the stone follows. `--capture-room=<id>[:x,z[:pitch]]` stands the first player in a
+dungeon for a screenshot (`cave:shop` and the like for a cliff room, `house` for the house, `store` for the shop).
+
+**Light indoors.** Nothing of the day reaches a dungeon, a cliff room or the house: what is
+in them is on a render layer the sun and moon leave out (`DayNight.DUNGEON_LAYER`), and their
+cameras' environment has no ambient light (`Dungeon.make_environment`). They are lit only by
+point lights of their own: the braziers and lamps placed in them, a hero's lantern, and a grid
+of unseen lamps over every room and hall (`Dungeon._light_up`, the `LAMP_*` constants).
+
+**Rooms, the view, doors and keys.** Every floor box is an *area* -- a room or a hall
+(`Dungeon.areas`) -- and where two meet with no wall between is a doorway (`Dungeon.links`,
+worked out in `_plan`). Down there the camera is not the player's to turn
+(`PlayerCamera._apply_locked`): it looks down from the south, north up, at the area its player
+is in, scrolling with them through a room bigger than the screen and never past its walls, and
+from as far off as it can be with the room still filling the screen both ways. Every room and
+hall of the eight dungeons is at least 26 m across and 12 m deep (`PlayerCamera.ROOM_LEAST`),
+which is what a 16:9 pane takes in from the nearest the view goes, so none shows black beside
+it; a wider pane (two players, one above the other) goes nearer, to see no further across.
+`tools/resize_dungeons.py` stretches a scene to that size -- floors, walls, pillars and markers
+together, doorways kept as wide as they were -- and leaves alone one that is big enough
+already: run it on a scene after adding a room or hall smaller than that. Four black sheets just
+over the wall tops, on the pane's own render layer, hide everything outside the room
+(`_place_mask`). Walking through a doorway slides the view across to the next area in about
+half a second, as in a top-down Zelda; the player is not frozen while it does. The same goes
+for the cliff rooms and the house, which are one area each and smaller than the view, so
+those still show black round them.
+
+The way to each guardian is behind a **locked door** (`LockedDoor`, the kit's doorway with a
+padlock on it), chosen when the dungeon is built (`Dungeon._lock_up`): the last doorway before
+the guardian that cannot be walked round; or, where the guardian's room has several ways in,
+all of them. The **key** is in the small chest furthest from the way in on the near side (one
+key per door where there are chests enough). Opening that chest lifts a key out of it; the
+party holds it between them (`Dungeon.keys_held`, shown under the hearts), and whoever walks
+up to the door spends it. Opened doors are saved with the unlocked chests.
+
+**Maps.** M, or down on any pad's D-pad, puts the map up. Up on the world that is the map of
+the world (`MapScreen`); for anyone down a dungeon it is that dungeon's map in their own pane
+(`DungeonMap`): a rectangle for each room somebody on this machine has walked into, a line for
+each hall and doorway joining them, a gold mark on a locked door, the way in, the guardian's
+room once found, and everyone who is down there. Rooms found are not saved.
+
+A camera up on the map leaves the dungeons' render layer out, and one down in a dungeon leaves
+out the open sea, which runs to the horizon over where the dungeons are kept
+(`PlayerCamera._update_underground`).
+
+### Doors in the cliffs
+
+Besides the eight, most chunks have a door in one of their cliffs: an arched doorway (straight
+sides under a half-circle, 1.7 m wide and 2.2 m high) at the foot of a straight stretch of rock
+two steps high or more (`DungeonEntrance.place_caves`). It is cut out of the cliff's own mesh
+and collider (`ChunkMesher.cut_arch`, which is why a chunk's terrain is listed first and only
+made into a mesh once its doors are placed), with a short passage behind it running back into
+the dark. Walking a step into it goes through; there is nothing to press. About half are hidden
+-- the doorway stopped up with cracked rock in the cliff's own colour, which a bomb set against
+it blows in. Each leads to one small room (`CaveRoom`, built in code as a `Dungeon` of
+its own, in a row past the eight from x = 4200 m):
+
+| Room | What is in it |
+|---|---|
+| Treasure Cave | A chest of gold and gear: a weapon upgrade, an off-hand upgrade, bombs or armour. |
+| Heart Cave | A chest with a heart container. Always behind cracked rock. |
+| Skeleton Den | Three or four skeletons at the far end, and a chest that stays locked until the first of them falls. |
+| Fairy Pond | A pool with fairies over it. Wading in heals to full, as often as you like (`FairyPond`). |
+| Secret Shop | A shopkeeper at a counter, selling what the town's shop sells. Always behind cracked rock. |
+
+Which chunk gets which is by its place on the map (`CaveRoom.CYCLE`), so every map has all five.
+`--goto=cave:N` stands in front of the Nth door and `--goto=caveroom:N` inside its room; either
+prints the list.
+
+### The house in town
+
+The town has a house (`DungeonEntrance.Kind.HOUSE`, placed by `place_house` from a generator of
+its own, clear of the Bug Collector, the well and the paths, always facing south): the restaurant kit's
+walls on a stone footing, under a tiled roof, with its door standing open. Walking in at the
+door goes to its inside (`HouseRoom`), a room kept in the cliff rooms' row and built like them
+as a `Dungeon` in code: the restaurant kit's walls round a board floor, and the furniture kit's
+bed, couch, armchair, table and chairs, with a stove and a sink along the far wall and a chest
+of savings at the foot of the bed. What is in it and where is the `THINGS` table at the top of
+`house_room.gd`. It is `home`, so the camera lights it like a house rather than like
+underground, and `DungeonKit` leaves it alone.
+
+The shop is the same building under a blue roof (`place_house(chunk, true)`, at least 20 m
+from the house), and its inside the same room furnished as a shop (`ShopRoom`, which shares
+`HouseRoom.make_shell` and `furnish`).
 
 **Saved.** Entrances found (`revealed_entrances`) and big chests unlocked (`unlocked_chests`)
 go in the world save; guardians come back on every load, like the dragon, but an opened chest
@@ -529,8 +740,8 @@ it looks like. Below half health it enrages: everything speeds up and the breath
 Knocked off the platform, you climb back. If *everyone* is off it for six seconds the fight
 resets — the dragon heals to full and goes dormant, and you start again. Killing it wins the run.
 
-The camera pulls back and flattens while you are on the platform, because a 5.6 m boss does not
-fit a 14 m follow camera and a telegraph you cannot see is not a telegraph.
+The camera pulls back while you are on the platform, because a 5.6 m boss does not
+fit the follow camera and a telegraph you cannot see is not a telegraph.
 
 ## The dragon model
 
@@ -580,10 +791,36 @@ over about three minutes.
   each for four) and then scaled to the real window. A smaller window is supersampled; a 4K
   screen is upscaled from 1080p. A window that isn't 16:9 widens or heightens the canvas
   instead of letterboxing it.
+- **Renderer.** Forward+ on the desktop (Metal on a Mac, Direct3D 12 on Windows), set in
+  `project.godot`. Phones and the browser stay on the Compatibility renderer (a browser can run
+  nothing else), and a desktop that cannot run Forward+ falls back to it. The game is tuned on
+  Forward+ only: Compatibility has no glow and adds the sun's light differently, so it will
+  come out brighter there until it is given light strengths of its own. `--rendering-method gl_compatibility` (before the `--`) runs that
+  renderer on any machine.
+- **Colour and light.** Built for Forward+, which lights in linear light and adds lights up as
+  amounts of light. Colours are picked as they look on screen: colour uniforms and colour
+  textures are hinted `source_color` and the renderer converts them; the few that reach a shader
+  another way (the ground's vertex colours, a leaf's tint, a mesh's vertex colours) go through
+  `painted()` (`scripts/visual/painted.gdshaderinc`). The lights' strengths are named at the top
+  of `scripts/world/day_night.gd` (`SUN_ENERGY`, `MOON_ENERGY`, `TORCH_ENERGY`,
+  `LANTERN_ENERGY`); no tonemapper is used on the map, so a colour is shown as it was picked.
+- **Glow.** Whatever is brighter than anything the sun lights -- flames, the explosion, spells
+  -- glows (`PostProcess.add_glow`, threshold 1.35, so lit snow does not). Off on the low
+  graphics tier. The effects' brightness is `*_GLOW` in `scripts/visual/vfx.gd`.
 - **Anti-aliasing.** 4x MSAA per pane (2x on the low graphics tier), set in
-  `scripts/ui/split_screen.gd`. The Compatibility renderer has no FXAA or TAA.
-- **Colour grade.** The world environment boosts saturation (1.3) and contrast (1.06) after
-  tonemapping: `SATURATION` and `CONTRAST` in `scripts/world/game_world.gd`.
+  `scripts/ui/split_screen.gd`.
+- **Colour grade.** Saturation (1.3), contrast (1.06) and colour temperature (0.1, a little
+  warm: blue and a touch of green taken down through the environment's colour-correction
+  curve) after tonemapping, on the map, in the dungeons and in the lobby's hero preview:
+  `scripts/visual/post_process.gd`. `--saturation=`, `--temperature=` (-1 cold to 1 warm) try
+  others for a run.
+- **Depth of field.** The game's own rather than the renderer's: each pane's camera
+  carries a full-screen quad (`scripts/visual/depth_of_field.gdshader`) on its own marker layer
+  that blurs the scene by each pixel's distance from the player: sharp within 6 m of them,
+  softening over the next 40 m behind and a little in front. It is the first see-through thing
+  drawn, so water, flames and sparkles stay sharp on top of it. About 1 ms a pane; off on the low
+  graphics tier and with `--no-dof`. In the summer the same pass makes the distance shimmer in
+  the heat, and a second quad adds the sun's glare (see Weather); `--no-flare` turns that off.
 
 ## Performance
 
@@ -612,6 +849,34 @@ Three things mattered, and only the first was a guess worth making:
 - **Effect shaders are pre-warmed at load.** The 121 ms spike was the first fire patch compiling
   its shader, landing on exactly the frame the dragon first breathes.
 
+### Loading
+
+Building the map is the long wait (about nine seconds here in a debug build), and the first
+frames of a new world compile every shader in view. Neither is allowed to freeze the screen:
+
+- **A local match is built over many frames under a loading screen** (`LoadingScreen`,
+  `BuildPacer`): `GameWorld.build` lets a frame be drawn whenever its budget of milliseconds is
+  spent, and the screen stays up until the new world's first frames have been drawn behind it.
+  Online matches and the command-line diagnostics still build inside one frame: peers start
+  sending as soon as their own world is up, and it has to find this one built.
+- **The sums are done on worker threads** (heightmaps, the terrain's triangles, the paths, the
+  ground's noise); only what touches the scene is left to the main thread. Three threads, not
+  all of them: scripts on many threads get in each other's way, and eight were slower than two.
+- **The title screen's world is the next match's world.** It is built from the world last
+  played (a little each frame, so the menu's buttons answer at once), and when Play is pressed
+  it is parked rather than freed (`GameWorld.park`). A local match in that world takes it over
+  (`claim`, `reset_for_play`: its monsters are put back, its grass regrown, its clock restarted)
+  instead of building it again; a new world on a machine with no saves gets the same treatment.
+  Any other choice frees it and builds afresh.
+- **Compiled shaders are kept** (`ShaderKeep`). The renderer drops a shader when nothing uses
+  it and compiles it again on the next use; one reference to each is held for as long as the
+  game runs. (Forward+ also keeps compiled shaders on disk between runs, which the
+  Compatibility renderer did not on macOS: the first frames of a match take about half as long.)
+
+`--load-times` prints the build stage by stage, with the longest single piece of each (how long
+a frame is held up) and the first frames afterwards. `--world-hash` prints a fingerprint of the
+world: the same before and after any change to *how* it is built that has not changed *what*.
+
 Per-frame allocation matters more than it looks: rebuilding a dictionary of twenty quaternions
 to pose the dragon, or walking the player list from every coin on the ground, are the kind of
 thing that shows up as a hitch rather than as a lower average.
@@ -619,9 +884,10 @@ thing that shows up as a hitch rather than as a lower average.
 ## Testing
 
 ```sh
-$GODOT --path . --headless res://scenes/tests.tscn   # 711 logic checks
+$GODOT --path . --headless res://scenes/tests.tscn   # 865 logic checks
 $GODOT --path . --headless -- --playtest --slots=2   # drives a real match end to end
 $GODOT --path . --headless -- --padcheck             # splash -> menu -> lobby -> match -> gear panel -> pause -> menu, on a simulated gamepad
+$GODOT --path . res://scenes/menu/main_menu.tscn -- --capture-title=/tmp/title.png   # screenshots of the title screen's demo, then quits
 $GODOT --path . -- --solo --capture=/tmp/map.png --capture-overview   # photograph the whole map from above
 $GODOT --path . -- --solo --capture=/tmp/gear.png --capture-gear      # photograph the gear panel
 $GODOT --path . -- --solo --goto=dragon --capture=/tmp/d.png --capture-dragon=claw@0.45   # hold a dragon pose

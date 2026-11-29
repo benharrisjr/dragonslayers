@@ -1,8 +1,9 @@
 class_name PlayerHUD
 extends Control
 
-## One split-screen pane's overlay: hearts and gold top left, the three equipped things top right
-## (sword, shield, and whichever usable is on the third button), and what this player has targeted.
+## One split-screen pane's overlay: hearts top left, the three equipped things top right (sword,
+## shield, and whichever usable is on the third button), what this player has targeted, and the
+## party's gold top centre for a few seconds whenever this player picks up a gem (GemTally).
 ##
 ## It lives inside that pane's SubViewport, so each of the four HUDs is naturally clipped to its
 ## own quarter of the window and nothing has to be positioned around the others.
@@ -18,13 +19,16 @@ const SLOT_SIZE := Vector2(54, 54)
 var _slots: Array[Dictionary] = []
 var _passive_label: Label
 var _inventory: InventoryPanel
-var _name_label: Label
-var _gold_label: Label
+var _gems: GemTally
 var _bug_label: Label
 var _armor_label: Label
 var _shop: ShopPanel
 var _wheel: GearWheel
 var _target_label: Label
+## The keys the party holds for the dungeon this player is in, under the hearts.
+var _key_label: Label
+var _keys_shown: int = -1
+var _dungeon_map: DungeonMap
 
 
 func setup(target_player: PlayerCharacter) -> void:
@@ -38,10 +42,9 @@ func setup(target_player: PlayerCharacter) -> void:
 	## The Nintendo Layout switch changes which letters the hotkeys are printed with.
 	SaveManager.keybinds_changed.connect(_refresh_gear)
 	player.targeting.target_changed.connect(_on_target_changed)
-	GameState.gold_changed.connect(_on_gold_changed)
+	player.gem_collected.connect(_on_gem_collected)
 	_on_health_changed(player.health, player.max_health)
 	_refresh_gear()
-	_on_gold_changed(GameState.gold)
 	_on_target_changed(null)
 
 
@@ -53,6 +56,11 @@ func _process(_delta: float) -> void:
 	for slot in _slots.size():
 		var item: StringName = player.hotkeys[slot]
 		(_slots[slot]["icon"] as ItemIcon).dimmed = item != &"" and not player.item_ready(item)
+	var dungeon := Dungeon.containing(get_tree(), player.global_position)
+	var keys := dungeon.keys_held() if dungeon != null else 0
+	if keys != _keys_shown:
+		_keys_shown = keys
+		_key_label.text = "Key x%d" % keys if keys > 0 else ""
 
 
 func _build() -> void:
@@ -62,9 +70,6 @@ func _build() -> void:
 	root.add_theme_constant_override("separation", 4)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-
-	_name_label = _make_label(player.archetype.display_name, 15, player.archetype.color)
-	root.add_child(_name_label)
 
 	_hearts = HeartsDisplay.new()
 	root.add_child(_hearts)
@@ -79,11 +84,14 @@ func _build() -> void:
 	_passive_label = _make_label("", 12, Color(0.85, 0.9, 0.85))
 	root.add_child(_passive_label)
 
-	_gold_label = _make_label("0 gold", 13, Color(1.0, 0.85, 0.3))
-	root.add_child(_gold_label)
-
 	_bug_label = _make_label("", 13, Color(0.6, 0.95, 0.5))
 	root.add_child(_bug_label)
+	_key_label = _make_label("", 13, LockedDoor.GOLD)
+	root.add_child(_key_label)
+
+	_gems = GemTally.new()
+	_gems.name = "GemTally"
+	add_child(_gems)
 
 	## The boss bar belongs to the world rather than to this player, so it sits centred at the
 	## top of the pane, above the target name.
@@ -95,6 +103,7 @@ func _build() -> void:
 		boss_bar.custom_minimum_size = Vector2(360, 0)
 		add_child(boss_bar)
 		boss_bar.setup(dragon)
+		_gems.boss_bar = boss_bar
 
 	## The gear panel, opened by this player alone with Select. Local players only: nobody
 	## opens a panel for a body another machine is driving.
@@ -108,6 +117,12 @@ func _build() -> void:
 		_shop = ShopPanel.new()
 		add_child(_shop)
 		_shop.setup(player)
+
+	## Its dungeon's map, over the pane while the map is up (DungeonMap).
+	_dungeon_map = DungeonMap.new()
+	_dungeon_map.name = "DungeonMap"
+	add_child(_dungeon_map)
+	_dungeon_map.setup(player)
 
 	## Target name sits at the top centre of the pane rather than with the rest, because it
 	## describes something out in the world instead of something about you.
@@ -190,13 +205,24 @@ func _refresh_gear() -> void:
 			_armor_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38))
 		_:
 			_armor_label.text = ""
+			_armor_label.add_theme_color_override("font_color", Color.WHITE)
+	## A better weapon than the hero started with is named beside it, and so is whatever an
+	## upgrade has put in their other hand.
+	var arms: PackedStringArray = []
+	if player.weapon_level > 0:
+		arms.append(String(player.weapon()["name"]))
+	if player.off_hand_level > 0:
+		arms.append(String(player.off_hand()["name"]))
+	if _armor_label.text != "":
+		arms.insert(0, _armor_label.text)
+	_armor_label.text = "  ·  ".join(arms)
 	## Hidden until there is something to count, so it is not clutter before the first catch.
 	_bug_label.text = "%d bug%s" % [player.bugs, "" if player.bugs == 1 else "s"] \
 			if player.bugs > 0 or player.has_item(ItemDB.NET) else ""
 
 
-func _on_gold_changed(value: int) -> void:
-	_gold_label.text = "%d gold" % value
+func _on_gem_collected(amount: int) -> void:
+	_gems.show_gem(amount, GameState.gold)
 
 
 func _on_target_changed(target: Combatant) -> void:

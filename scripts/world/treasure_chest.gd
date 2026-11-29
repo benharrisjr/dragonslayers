@@ -23,6 +23,8 @@ var is_open: bool = false
 ## A dungeon's big chest stays locked until its guardian is beaten (Dungeon). Opened chests are
 ## never locked.
 var locked: bool = false
+## It has a dungeon's key in it as well (Dungeon._lock_up).
+var holds_key: bool = false
 
 var _lid: Node3D
 var _padlock: Node3D

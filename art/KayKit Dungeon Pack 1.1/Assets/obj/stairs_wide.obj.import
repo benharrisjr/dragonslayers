@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://jaj504p74tnr"
+path="res://.godot/imported/stairs_wide.obj-8214bf55484a6df4e4c2ac0858372bef.mesh"
+
+[deps]
+
+files=["res://.godot/imported/stairs_wide.obj-8214bf55484a6df4e4c2ac0858372bef.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/stairs_wide.obj"
+dest_files=["res://.godot/imported/stairs_wide.obj-8214bf55484a6df4e4c2ac0858372bef.mesh", "res://.godot/imported/stairs_wide.obj-8214bf55484a6df4e4c2ac0858372bef.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

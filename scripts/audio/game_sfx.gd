@@ -58,6 +58,17 @@ const RECIPES: Dictionary = {
 		["tri", 0.0, 0.07, 1568.0, 1568.0, 0.3, 0.002, 0.8],
 		["tri", 0.06, 0.2, 2093.0, 2093.0, 0.3, 0.002, 1.8],
 	],
+	&"squeak": [
+		["square", 0.0, 0.08, 1250.0, 1750.0, 0.16, 0.004, 1.0],
+		["sine", 0.0, 0.08, 2500.0, 3500.0, 0.12, 0.004, 1.0],
+		["square", 0.11, 0.12, 1150.0, 1600.0, 0.16, 0.004, 1.4],
+		["sine", 0.11, 0.12, 2300.0, 3200.0, 0.12, 0.004, 1.4],
+	],
+	&"drink": [
+		["sine", 0.0, 0.1, 300.0, 190.0, 0.3, 0.01, 0.8],
+		["sine", 0.14, 0.1, 320.0, 200.0, 0.3, 0.01, 0.8],
+		["sine", 0.28, 0.14, 340.0, 180.0, 0.3, 0.01, 0.8],
+	],
 	&"heart": [
 		["sine", 0.0, 0.13, 523.0, 659.0, 0.32, 0.01, 0.8],
 		["sine", 0.12, 0.26, 784.0, 784.0, 0.32, 0.01, 1.6],
@@ -179,6 +190,8 @@ const RECIPES: Dictionary = {
 }
 
 static var _registered: bool = false
+## Nothing plays while set: the title screen's demo plays under the menu without a sound.
+static var quiet: bool = false
 
 
 ## Renders every recipe and registers it. Safe to call more than once.
@@ -191,6 +204,8 @@ static func register() -> void:
 
 
 static func play(id: StringName, volume: float = 1.0) -> void:
+	if quiet:
+		return
 	register()
 	SoundManager.play_sfx(id, randf_range(0.95, 1.06), linear_to_db(maxf(volume, 0.001)))
 

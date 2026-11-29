@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://oobuk8mf7u32"
+path="res://.godot/imported/floor_dirt_large.obj-b83d97f06ba95477c218f2af361ef3ec.mesh"
+
+[deps]
+
+files=["res://.godot/imported/floor_dirt_large.obj-b83d97f06ba95477c218f2af361ef3ec.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/floor_dirt_large.obj"
+dest_files=["res://.godot/imported/floor_dirt_large.obj-b83d97f06ba95477c218f2af361ef3ec.mesh", "res://.godot/imported/floor_dirt_large.obj-b83d97f06ba95477c218f2af361ef3ec.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -106,7 +106,8 @@ func _draw_ribbon() -> void:
 		var along := float(index) / float(SEGMENTS)
 		var angle := _angle(lerpf(tail, lead, along))
 		## Brightest and widest at the leading edge, thinning to nothing at the tail.
-		var strength := along * along * fade
+		## Added to the picture in linear light, where a little goes a long way.
+		var strength := along * along * fade * 0.55
 		var inner := lerpf(_reach * 0.85, INNER, along)
 		_mesh.surface_set_color(Color(COLOR_EDGE, strength * 0.5))
 		_mesh.surface_add_vertex(_point(angle, inner))
@@ -161,6 +162,7 @@ static func _build_materials() -> void:
 	_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_material.vertex_color_use_as_albedo = true
+	_material.vertex_color_is_srgb = PostProcess.linear_light()
 	_spark_mesh = QuadMesh.new()
 	_spark_mesh.size = Vector2(0.09, 0.09)
 	_spark_material = StandardMaterial3D.new()

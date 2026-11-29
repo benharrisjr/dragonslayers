@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cy4ggi8ahj07c"
+path="res://.godot/imported/axe_B.obj-1ea72d7ee6a39d422db15487ee01c83e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/axe_B.obj-1ea72d7ee6a39d422db15487ee01c83e.mesh"]
+
+source_file="res://art/KayKit Fantasy Weapons Bits 1.0/Assets/obj/axe_B.obj"
+dest_files=["res://.godot/imported/axe_B.obj-1ea72d7ee6a39d422db15487ee01c83e.mesh", "res://.godot/imported/axe_B.obj-1ea72d7ee6a39d422db15487ee01c83e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

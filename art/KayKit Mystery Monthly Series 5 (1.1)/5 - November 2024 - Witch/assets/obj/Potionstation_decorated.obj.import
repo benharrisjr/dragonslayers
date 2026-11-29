@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dqkmc0kjupa76"
+path="res://.godot/imported/Potionstation_decorated.obj-d715b92500342129ce7334f9f67555c0.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Potionstation_decorated.obj-d715b92500342129ce7334f9f67555c0.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 5 (1.1)/5 - November 2024 - Witch/assets/obj/Potionstation_decorated.obj"
+dest_files=["res://.godot/imported/Potionstation_decorated.obj-d715b92500342129ce7334f9f67555c0.mesh", "res://.godot/imported/Potionstation_decorated.obj-d715b92500342129ce7334f9f67555c0.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

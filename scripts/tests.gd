@@ -42,7 +42,16 @@ func _ready() -> void:
 	_test_spill_and_bridges()
 	_test_saved_worlds()
 	_test_dungeons()
+	_test_arms()
+	_test_other_arms()
+	_test_weather()
+	_test_ducks()
+	_test_effects()
+	_test_caves()
 	_test_bombs_and_flippers()
+	_test_decor()
+	_test_kit_and_house()
+	_test_rooms_and_keys()
 
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -1064,6 +1073,55 @@ func _test_ledges() -> void:
 
 # --- combat ----------------------------------------------------------------------------------
 
+## The cliff round the world and the open sea, on a map with two beach chunks at one corner.
+func _test_world_edge() -> void:
+	var layout: Array = []
+	var terrains: Array[TerrainData] = []
+	for index in WorldGenerator.GRID * WorldGenerator.GRID:
+		layout.append(&"beach" if index in [0, 1] else &"plains")
+		terrains.append(TerrainData.new(WorldGenerator.CHUNK_TILES, 1 if index in [0, 1] else 6))
+		terrains[index].bake()
+	var boundary := WorldBoundary.new()
+	add_child(boundary)
+	boundary.build(layout, terrains, 5)
+	var count := WorldGenerator.GRID * 4
+	var seas := 0
+	for stretch in count:
+		seas += 1 if boundary._is_sea(stretch) else 0
+	## The corner chunk faces out twice.
+	_check("only the beach's edges are open sea", seas == 3)
+	var runs := boundary._runs()
+	_check("the cliff is one run round the rest", runs.size() == 1 and runs[0][1] - runs[0][0] == count - 3)
+	var faces := PackedVector3Array()
+	for body in boundary.find_children("CliffBody*", "StaticBody3D", true, false):
+		faces.append_array(((body.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces())
+	## Straight out from the map at every place along it: rock at the land's edge, none at the sea's.
+	var open := 0
+	var shut := 0
+	for stretch in count:
+		for k in 8:
+			var at := WorldBoundary.edge_at((stretch + (k + 0.5) / 8.0) * WorldGenerator.CHUNK_SIZE)
+			var from := Vector3(at[0].x, 12.0, at[0].y) - Vector3(at[1].x, 0.0, at[1].y) * 3.0
+			var way := Vector3(at[1].x, 0.0, at[1].y) * 7.0
+			var hit := false
+			for i in range(0, faces.size(), 3):
+				if Geometry3D.segment_intersects_triangle(from, from + way, faces[i], faces[i + 1], faces[i + 2]) != null:
+					hit = true
+					break
+			if boundary._is_sea(stretch):
+				shut += 1 if hit else 0
+			else:
+				open += 0 if hit else 1
+	_check("the cliff has no gaps", open == 0, "%d" % open)
+	_check("no cliff stands in the sea's way", shut == 0, "%d" % shut)
+	var reach := 0.0
+	for sheet in boundary.find_children("Sea_*", "MeshInstance3D", true, false):
+		var box := (sheet as MeshInstance3D).transform * (sheet as MeshInstance3D).get_aabb()
+		reach = maxf(reach, box.end.x)
+	_check("the sea reaches past the far plane", reach > 4000.0)
+	boundary.queue_free()
+
+
 ## The walls that stop players leaving the world, and the caps sealing the bottom of every pit.
 func _test_boundary_and_voids() -> void:
 	print("\n--- world edges")
@@ -1077,12 +1135,14 @@ func _test_boundary_and_voids() -> void:
 	add_child(boundary)
 	boundary.build()
 	var walls := boundary.get_node_or_null("Walls") as StaticBody3D
-	_check("the boundary is solid on all four sides", walls != null and walls.get_child_count() == 4)
+	_check("the boundary is solid on all four sides", walls != null
+			and walls.get_child_count() == WorldGenerator.GRID * 4)
 	var drawn := 0
 	for node in boundary.find_children("*", "MeshInstance3D", true, false):
 		drawn += 1
-	_check("the boundary draws nothing", drawn == 0)
+	_check("with no map the boundary draws nothing", drawn == 0)
 	boundary.queue_free()
+	_test_world_edge()
 
 	## Void caps. A pitted biome must produce them; a flat one must not waste a mesh on nothing.
 	var pitted := WorldGenerator.heightmap(BiomeLibrary.get_biome(&"temple"), _rng(11))
@@ -1176,19 +1236,27 @@ func _test_camera_look() -> void:
 	## Same direction as the Z/C keys, so the two controls do not fight each other.
 	_check("dragging right turns the same way as E", rig.yaw < before)
 
-	rig.pitch_offset = 0.0
+	rig.pitch = 40.0
 	rig.apply_mouse_look(Vector2(0.0, 60.0))
-	_check("dragging vertically tilts the camera", rig.pitch_offset > 0.0)
-	## Bounded, because the fixed high angle is what makes a ledge visible before you are
-	## knocked over it.
+	_check("dragging vertically tilts the camera", rig.pitch > 40.0)
 	for _i in 40:
 		rig.apply_mouse_look(Vector2(0.0, 500.0))
-	_check("tilt is clamped downward", rig.pitch_offset <= PlayerCamera.PITCH_RANGE + 0.001,
-			"%.1f deg" % rig.pitch_offset)
+	_check("tilt is clamped downward", rig.pitch <= PlayerCamera.MAX_PITCH, "%.1f deg" % rig.pitch)
 	for _i in 40:
 		rig.apply_mouse_look(Vector2(0.0, -500.0))
-	_check("tilt is clamped upward", rig.pitch_offset >= -PlayerCamera.PITCH_RANGE - 0.001,
-			"%.1f deg" % rig.pitch_offset)
+	_check("tilt is clamped upward", rig.pitch >= PlayerCamera.MIN_PITCH, "%.1f deg" % rig.pitch)
+
+	rig.snap_to(PlayerCamera.Preset.OVERHEAD)
+	for _i in 120:
+		rig._swing(1.0 / 60.0)
+	_check("the camera swings to its overhead position", is_zero_approx(rig.yaw)
+			and is_equal_approx(rig.pitch, PlayerCamera.OVERHEAD_PITCH))
+	rig.snap_to(PlayerCamera.Preset.BEHIND)
+	rig._swing(1.0 / 60.0)
+	rig.apply_mouse_look(Vector2(10.0, 0.0))
+	var held := rig.pitch
+	rig._swing(1.0 / 60.0)
+	_check("turning it by hand stops a swing part way", is_equal_approx(rig.pitch, held))
 	rig.queue_free()
 
 
@@ -1641,22 +1709,87 @@ func _test_new_gear(hero: PlayerCharacter) -> void:
 	hero.max_health = most
 	hero.health = most
 
-	## The shop.
-	_check("the net is free, so anyone can start catching", ItemDB.price(ItemDB.NET) == 0)
-	_check("the shop does not sell swords", ItemDB.price(ItemDB.SWORD) < 0
+	## The shop and the Bug Collector: gems out of the party's purse, and bugs into it.
+	var purse := GameState.gold
+	_check("the shopkeeper sells no net and the Bug Collector nothing else",
+			not ItemDB.SHOP_STOCK.has(ItemDB.NET) and ItemDB.COLLECTOR_STOCK == [ItemDB.NET]
+			and ItemDB.price(ItemDB.NET) > 0)
+	_check("nobody sells swords", ItemDB.price(ItemDB.SWORD) < 0
 			and not hero.can_buy(ItemDB.SWORD))
-	hero.bugs = 0
-	_check("nothing can be bought without the bugs", not hero.buy(ItemDB.GLOVE)
-			and not hero.has_item(ItemDB.GLOVE))
-	_check("but the net can", hero.buy(ItemDB.NET) and hero.has_item(ItemDB.NET))
-	hero.bugs = ItemDB.price(ItemDB.GLOVE) + 1
-	_check("with the bugs, the glove is bought and paid for",
-			hero.buy(ItemDB.GLOVE) and hero.has_item(ItemDB.GLOVE) and hero.bugs == 1,
-			"%d bugs left" % hero.bugs)
+	GameState.gold = 0
+	_check("nothing can be bought without the gems", not hero.buy(ItemDB.GLOVE)
+			and not hero.has_item(ItemDB.GLOVE) and not hero.buy(ItemDB.NET))
+	hero.bugs = 3
+	_check("a bug sold is gems in the party's purse", hero.sell_bugs(1) and hero.bugs == 2
+			and GameState.gold == ItemDB.BUG_VALUE, "%d bugs, %d gems" % [hero.bugs, GameState.gold])
+	_check("and they can all be sold at once", hero.sell_bugs(99) and hero.bugs == 0
+			and GameState.gold == 3 * ItemDB.BUG_VALUE)
+	_check("with none left there is nothing to sell", not hero.sell_bugs(1)
+			and GameState.gold == 3 * ItemDB.BUG_VALUE)
+	GameState.gold = ItemDB.price(ItemDB.NET)
+	_check("the net is bought from the purse", hero.buy(ItemDB.NET) and hero.has_item(ItemDB.NET)
+			and GameState.gold == 0)
+	GameState.gold = ItemDB.price(ItemDB.GLOVE) + 1
+	_check("with the gems, the glove is bought and paid for",
+			hero.buy(ItemDB.GLOVE) and hero.has_item(ItemDB.GLOVE) and GameState.gold == 1,
+			"%d gems left" % GameState.gold)
 	_check("nobody buys a second one", not hero.can_buy(ItemDB.GLOVE))
-	hero.bugs = ItemDB.price(ItemDB.HEART)
-	_check("a heart can be bought", hero.buy(ItemDB.HEART) and hero.bugs == 0
+	GameState.gold = ItemDB.price(ItemDB.HEART)
+	_check("a heart can be bought", hero.buy(ItemDB.HEART) and GameState.gold == 0
 			and hero.max_health == most + Combatant.POINTS_PER_HEART)
+	GameState.gold = purse
+
+	## A counter, its keeper, and the shelves behind.
+	var store := Shop.new()
+	add_child(store)
+	store.position = Vector3(300, 0, 300)
+	store.setup(Shop.Kind.STORE)
+	var front := store.talk_position()
+	_check("a shopkeeper stands behind the counter, to be talked to from in front of it",
+			store.keeper != null and store.keeper.skeleton != null
+			and Shop.in_reach(get_tree(), front) == store
+			and Shop.in_reach(get_tree(), front + Vector3(0, 0, -2.6)) == null
+			and Shop.in_reach(get_tree(), front + Vector3(0, 0, 6.0)) == null)
+	var shelved := 0
+	var apart := INF
+	for index in store.stock().size():
+		if store.get_node_or_null("Body/Stock_%s" % store.stock()[index]) != null \
+				and store.get_node_or_null("Body/Price_%s" % store.stock()[index]) != null:
+			shelved += 1
+		if index > 0:
+			apart = minf(apart, store.shelf_spot(index).distance_to(store.shelf_spot(index - 1)))
+	_check("everything it sells is on the shelves behind, priced and apart",
+			store.stock() == ItemDB.SHOP_STOCK and shelved == ItemDB.SHOP_STOCK.size()
+			and apart > 0.9 and store.shelf_spot(0).z < -Shop.KEEPER_BACK, "%d, %.2f" % [shelved, apart])
+	var hero_stood := hero.global_position
+	hero.global_position = front
+	hero.set_shop_open(true, store)
+	_check("talking to the shopkeeper is shopping there", hero.shop_open and hero.shop == store)
+	store.point(hero, 3)
+	_check("the shopper's cursor is on the shelves", store.pointed(hero) == 3
+			and store.get_node_or_null("Body/Cursor") != null)
+	for pane: float in [16.0 / 9.0, 8.0 / 9.0]:
+		var view := store.view(pane, 58.0)
+		var seen := true
+		for index in store.stock().size():
+			var at := view.affine_inverse() * store.to_global(store.shelf_spot(index))
+			var half := tan(deg_to_rad(29.0)) * -at.z
+			seen = seen and at.z < -1.0 and absf(at.y) < half and absf(at.x) < half * pane
+		_check("the view of the shelves takes them all in (pane %.2f)" % pane, seen)
+	hero.set_shop_open(false)
+	_check("leaving takes the cursor away and gives the player back",
+			not hero.shop_open and hero.shop == null and store.pointed(hero) < 0)
+	hero.global_position = hero_stood
+	var collector := Shop.new()
+	add_child(collector)
+	collector.position = Vector3(340, 0, 300)
+	collector.setup(Shop.Kind.COLLECTOR)
+	_check("the Bug Collector has a counter, a sign and a net to sell",
+			collector.keeper != null and collector.stock() == ItemDB.COLLECTOR_STOCK
+			and (collector.get_node("Body/Sign") as Label3D).text == "Bug Collector"
+			and Shop.in_reach(get_tree(), collector.talk_position()) == collector)
+	store.free()
+	collector.free()
 
 	## Bugs and the net.
 	var swarm := BugSwarm.new()
@@ -1910,6 +2043,10 @@ func _test_seasons() -> void:
 	_check("the desert keeps its sand until it snows",
 			Season.ground_color(&"desert", desert.ground_color, Season.Kind.SUMMER) == desert.ground_color
 			and Season.snows_on(&"desert", Season.Kind.WINTER))
+	_test_pines()
+	_test_broad_trees()
+	_test_gem_tally()
+	_test_ground_noise()
 	var tree := "res://art/kenney_survival-kit/Models/GLB format/tree.glb"
 	_check("trees turn in the fall", (Season.prop_swap(tree, Season.Kind.FALL)[0] as String)
 			.ends_with("tree-autumn.glb"))
@@ -1970,21 +2107,98 @@ func _test_seasons() -> void:
 	shore.free()
 	Season.current = before
 
-	## Winter: a print goes into the snow, and fills back in.
-	var snow := SnowTrails.new()
+	## A print goes into the snow, and fills back in.
+	var snow := GroundTrails.new()
 	var spot := Vector3(100.0, 5.0, 100.0)
-	_check("fresh snow is untouched", snow.depth_at(spot) == 0.0)
+	_check("fresh snow is untouched", snow.depth_at(spot) == 0.0 and snow.layers_in_use() == 0)
 	snow.stamp(spot, 0.5)
-	_check("a step presses the snow down", snow.depth_at(spot) > 0.6, str(snow.depth_at(spot)))
+	_check("a step presses the snow down", snow.depth_at(spot) > 0.9, str(snow.depth_at(spot)))
 	_check("only where it was trodden", snow.depth_at(spot + Vector3(3.0, 0.0, 0.0)) == 0.0)
-	snow._refill(SnowTrails.REFILL_TIME * 0.5)
+	snow.tick(GroundTrails.REFILL_TIME * 0.5)
 	var half := snow.depth_at(spot)
-	_check("it fills back in over time", half < 0.6 and half > 0.1, str(half))
-	snow._refill(SnowTrails.REFILL_TIME)
-	_check("until it is gone", snow.depth_at(spot) == 0.0 and snow._trodden.is_empty())
+	_check("it fills back in over time", half < 0.6 and half > 0.4, str(half))
+	snow.tick(GroundTrails.REFILL_TIME)
+	_check("until it is gone, and the layer its tile was on is free again",
+			snow.depth_at(spot) == 0.0 and snow.layers_in_use() == 0)
 	snow.stamp(Vector3(-50.0, 0.0, 9000.0), 1.0)
-	_check("a print off the map is ignored", snow._trodden.is_empty())
+	_check("a print off the map is ignored", snow.layers_in_use() == 0)
+	## A tile walked on for minutes on end: its layer can only count so far, so it gets a fresh
+	## one, and what is on the old one is still there under it.
+	var trodden_for := 0.0
+	var exact := true
+	while trodden_for < GroundTrails.REFILL_TIME * GroundTrails.AGE_MOST * 2.5:
+		snow.stamp(spot, 0.5)
+		snow.tick(GroundTrails.REFILL_TIME * 0.25)
+		trodden_for += GroundTrails.REFILL_TIME * 0.25
+		exact = exact and absf(snow.depth_at(spot) - 0.75) < 0.03
+	_check("a print is the same however long its tile has been walked on", exact)
+	snow.tick(GroundTrails.MELT_TIME)
+	for quarter in 12:
+		snow.stamp(spot, 0.5)
+		if quarter == 7:
+			snow.melt(spot + Vector3(2.0, 0.0, 0.0), 1.0)
+		snow.tick(GroundTrails.REFILL_TIME * GroundTrails.AGE_MOST / 12.0 + 0.01)
+	snow.stamp(spot, 0.5)
+	_check("a tile's old layer is kept under its new one while marks on it last",
+			snow.layers_in_use() == 2 and snow.melt_at(spot + Vector3(2.0, 0.0, 0.0)) > 0.5,
+			"%d layers, melt %.2f" % [snow.layers_in_use(), snow.melt_at(spot + Vector3(2.0, 0.0, 0.0))])
+	snow.tick(GroundTrails.MELT_TIME)
+	_check("and freed with it once they have gone", snow.layers_in_use() == 0)
+	## Next door, the pixel shared by two tiles is on both.
+	var shared := Vector3(GroundTrails.PITCH * GroundTrails.PIXEL + 0.01, 0.0, 3.0)
+	snow.stamp(shared, 0.2)
+	_check("a mark on the line between two tiles is on both", snow.layers_in_use() == 2)
+	snow.tick(GroundTrails.REFILL_TIME + 1.0)
+	## A foot leaves an oval along the way it was going, and heaps up a ridge round it.
+	snow.footprint(spot, Vector2(1.0, 0.0), 0.8, 0.4)
+	_check("a footprint is longer than it is wide", snow.depth_at(spot) > 0.9
+			and snow.depth_at(spot + Vector3(0.25, 0.0, 0.0)) > 0.3
+			and snow.depth_at(spot + Vector3(0.0, 0.0, 0.3)) == 0.0)
+	_check("with a ridge round it", snow.ridge_at(spot + Vector3(0.0, 0.0, 0.25)) > 0.3
+			and snow.ridge_at(spot) == 0.0, str(snow.ridge_at(spot + Vector3(0.0, 0.0, 0.25))))
+	## Walking: left, right, left, a stride apart, either side of the way.
+	var walker := spot + Vector3(40.0, 0.0, 0.0)
+	var steps := 0
+	for pace in 41:
+		if snow.step(7, walker + Vector3(0.0, 0.0, pace * 0.11), 0.5):
+			steps += 1
+	_check("a body leaves a print each stride", steps == 9, str(steps))
+	_check("in snow it ploughs a trough between them",
+			snow.depth_at(walker + Vector3(0.0, 0.0, 2.0)) > 0.2)
+	_check("its feet land either side of its way",
+			absf(snow.depth_at(walker + Vector3(0.21, 0.0, 3.85)) - snow.depth_at(walker + Vector3(-0.21, 0.0, 3.85))) > 0.4)
+	## A tile at a time, and no more of them than there are layers.
+	var last_tile := Vector3.ZERO
+	for tile in GroundTrails.POOL + 5:
+		last_tile = Vector3(8.0 + 16.0 * (tile % 30), 0.0, 8.0 + 16.0 * (tile / 30))
+		snow.stamp(last_tile, 0.3)
+	_check("more tiles in use than there are layers reuses one", snow._tile_of.count(-1) == 0
+			and snow.depth_at(last_tile) > 0.9)
 	snow.free()
+	## Sand keeps prints too, but not in a trough; grass keeps nothing.
+	var before_sand := Season.current
+	Season.current = Season.Kind.SUMMER
+	var sand := GroundTrails.new()
+	var biomes: Array[StringName] = [&"beach", &"plains"]
+	for index in biomes.size():
+		sand.surfaces.append(GroundTrails.surface_of(biomes[index]))
+	_check("the beach is sand and the plains are neither sand nor snow in summer",
+			sand.surface_at(Vector3(10.0, 0.0, 10.0)) == GroundTrails.Surface.SAND
+			and sand.surface_at(Vector3(200.0, 0.0, 10.0)) == GroundTrails.Surface.NONE)
+	sand.step(1, Vector3(10.0, 0.0, 10.0), 0.5)
+	sand.step(1, Vector3(10.0, 0.0, 10.6), 0.5)
+	sand.step(2, Vector3(200.0, 0.0, 10.0), 0.5)
+	sand.step(2, Vector3(200.0, 0.0, 10.6), 0.5)
+	_check("feet print in sand, without a trough", sand.depth_at(Vector3(10.0 - 0.21, 0.0, 10.0)) > 0.5
+			and sand.depth_at(Vector3(10.0, 0.0, 10.3)) == 0.0)
+	_check("and leave nothing on grass", sand.depth_at(Vector3(200.0 - 0.21, 0.0, 10.0)) == 0.0
+			and sand._tile_of.count(-1) == GroundTrails.POOL - 1)
+	Season.current = Season.Kind.WINTER
+	_check("the desert is snow in winter and the beach still sand",
+			GroundTrails.surface_of(&"desert") == GroundTrails.Surface.SNOW
+			and GroundTrails.surface_of(&"beach") == GroundTrails.Surface.SAND)
+	Season.current = before_sand
+	sand.free()
 
 
 func _grass_on_open_ground(chunk: Chunk) -> bool:
@@ -2077,6 +2291,87 @@ func _test_leaves() -> void:
 	if leaves != null:
 		var first: Vector3 = (leaves._blocks[0]["positions"] as PackedVector3Array)[0]
 		var floor_y: float = (leaves._blocks[0]["floor"] as PackedFloat32Array)[0]
+		## Each leaf is a sheet with one of the atlas's photographed leaves on it, cut to its outline.
+		var atlas := (load(LeafField.ALBEDO) as Texture2D).get_image()
+		if atlas.is_compressed():
+			atlas.decompress()
+		var detail := (load(LeafField.DETAIL) as Texture2D).get_image()
+		if detail.is_compressed():
+			detail.decompress()
+		var cut_out := true
+		var mapped := true
+		var covers := {}
+		for leaf in LeafField.LEAVES:
+			var region := LeafField.leaf_region(leaf, atlas.get_size())
+			var cover := 0
+			for y in range(0, region.size.y, 4):
+				for x in range(0, region.size.x, 4):
+					if atlas.get_pixel(region.position.x + x, region.position.y + y).a > 0.5:
+						cover += 1
+			var percent := cover * 1600 / (region.size.x * region.size.y)
+			covers[percent * 1000 + leaf] = true
+			## Leaf in the middle of its slots, nothing in the top corners, and the stalk at the foot.
+			cut_out = cut_out and percent > 20 and percent < 85 \
+					and atlas.get_pixelv(region.get_center()).a > 0.5 \
+					and atlas.get_pixelv(region.position + Vector2i(2, 2)).a < 0.1 \
+					and atlas.get_pixelv(region.position + Vector2i(region.size.x - 3, 2)).a < 0.1
+			## The same leaf in the detail atlas has a normal that is not flat somewhere on it.
+			var small := LeafField.leaf_region(leaf, detail.get_size())
+			var relief := 0.0
+			for y in range(small.size.y / 4, small.size.y * 3 / 4, 3):
+				for x in range(small.size.x / 4, small.size.x * 3 / 4, 3):
+					var texel := detail.get_pixel(small.position.x + x, small.position.y + y)
+					relief = maxf(relief, absf(texel.r - 0.5) + absf(texel.g - 0.5))
+			mapped = mapped and relief > 0.05
+		_check("every one of the fifty leaves is cut out of its own slots of the atlas", cut_out)
+		_check("and has a normal map of its own", mapped)
+		_check("the broad leaves take two slots, the narrow ones one, and they fill the atlas in order",
+				LeafField.leaf_region(0, Vector2i(1600, 500)) == Rect2i(0, 0, 200, 100)
+				and LeafField.leaf_region(LeafField.BROAD - 1, Vector2i(1600, 500)) == Rect2i(600, 200, 200, 100)
+				and LeafField.leaf_region(LeafField.BROAD, Vector2i(1600, 500)) == Rect2i(800, 200, 100, 100)
+				and LeafField.leaf_region(LeafField.LEAVES - 1, Vector2i(1600, 500)) == Rect2i(500, 400, 100, 100))
+		var kinds := {}
+		var picker := RandomNumberGenerator.new()
+		picker.seed = 5
+		for _leaf in 2000:
+			kinds[int(LeafField.leaf_look(picker).a * LeafField.LEAVES)] = true
+		_check("leaves are of every kind", kinds.size() == LeafField.LEAVES
+				and kinds.keys().min() == 0 and kinds.keys().max() == LeafField.LEAVES - 1,
+				str(kinds.size()))
+		_check("the leaves' textures have mipmaps, so a far pile does not sparkle",
+				atlas.has_mipmaps() and detail.has_mipmaps())
+		_check("a leaf is a sheet with the texture laid over it",
+				LeafField._leaf().surface_get_format(0) & Mesh.ARRAY_FORMAT_TEX_UV != 0
+				and LeafField._leaf().get_faces().size() >= 3 * 16)
+		## Every broadleaf has a ring of its own leaves round it.
+		var trees := chunk.broadleaves
+		var rings_ok := not trees.is_empty() and leaves.ringed > trees.size() * 20
+		var hollow := true
+		var thin := 0
+		var worst := ""
+		for tree: Array in trees:
+			var foot: Vector3 = tree[0]
+			var ring := float(tree[1]) * LeafField.RING_REACH
+			var band := float(tree[1]) * LeafField.RING_WIDTH
+			var in_band := 0
+			var at_trunk := 0
+			for block in leaves._blocks:
+				for leaf: Vector3 in block["positions"]:
+					var out := Vector2(leaf.x - foot.x, leaf.z - foot.z).length()
+					if absf(out - ring) < band:
+						in_band += 1
+					elif out < ring - band:
+						at_trunk += 1
+			## A tree at a cliff's edge or the water's has only part of a ring.
+			if in_band < 25:
+				thin += 1
+			if at_trunk * 4 > in_band:
+				hollow = false
+				worst = "%d in the ring, %d at the trunk" % [in_band, at_trunk]
+		_check("in the fall the broadleaf trees have leaves lying round them",
+				rings_ok and thin * 3 <= trees.size(),
+				"%d trees, %d leaves, %d with few" % [trees.size(), leaves.ringed, thin])
+		_check("in a ring under the edge of its crown, not heaped at its trunk", hollow, worst)
 		_check("some of them are heaped in piles", leaves.highest_leaf() > 0.0
 				and _tallest_pile(leaves) > 0.3, "%.2f" % _tallest_pile(leaves))
 		var at := leaves.global_position + first
@@ -2248,11 +2543,11 @@ func _test_dragon_flight() -> void:
 			and home.position_at(0.0).is_equal_approx(Vector3(100.0, 40.0, 120.0)))
 
 	## Fire melts snow and burns flowers.
-	var snow := SnowTrails.new()
+	var snow := GroundTrails.new()
 	var spot := Vector3(200.0, 5.0, 200.0)
 	snow.melt(spot, 3.0)
 	_check("fire melts the snow", snow.melt_at(spot) > 0.9 and snow.depth_at(spot) == 0.0)
-	snow._refill(SnowTrails.REFILL_TIME)
+	snow.tick(GroundTrails.REFILL_TIME)
 	_check("and melted snow comes back more slowly than a footprint fills",
 			snow.melt_at(spot) > 0.5, "%.2f" % snow.melt_at(spot))
 	snow.free()
@@ -2613,6 +2908,180 @@ func _test_paths() -> void:
 	_check("paths join every slope, with torches beside them", problems == "", problems)
 
 
+## Broadleaves and palms: named by the biome tables, about a unit tall, leaves cut out at the edges.
+func _test_gem_tally() -> void:
+	var tally := GemTally.new()
+	add_child(tally)
+	_check("the gem tally is hidden until a gem is picked up", not tally.visible)
+	tally.show_gem(5, 42)
+	var shown := tally._holder.get_child_count() == 1 and tally._label.text == "42"
+	tally.show_gem(10, 52)
+	_check("picking up a gem shows that gem and the party's gold at once", tally.visible and shown
+			and tally._label.text == "52" and tally._holder.get_child_count() == 1
+			and tally.position.y == GemTally.TOP)
+	tally._process(GemTally.SHOW_FOR - 0.5)
+	var stayed := tally._slide == null
+	tally._process(1.0)
+	_check("the gem tally slides away five seconds after the last gem", stayed and tally._slide != null)
+	tally.queue_free()
+
+
+func _test_broad_trees() -> void:
+	var round := BiomeLibrary.PROP_ROOT + "procedural/Models/GLB format/tree-round.glb"
+	var palm := round.replace("tree-round", "tree-palm")
+	_check("broadleaves and palms are named by the biome tables", BroadTree.is_broad(round)
+			and BroadTree.kind_of(round) == BroadTree.Kind.ROUND and BroadTree.kind_of(palm) == BroadTree.Kind.PALM
+			and not BroadTree.is_broad(round.replace("procedural", "kenney_survival-kit"))
+			and not PineTree.is_pine(round))
+	_check("broadleaves turn gold in the fall, palms do not, and both are snowed on",
+			BroadTree.look_of(BroadTree.Kind.ROUND, Season.Kind.FALL) == PineTree.Look.GOLD
+			and BroadTree.look_of(BroadTree.Kind.PALM, Season.Kind.FALL) == PineTree.Look.GREEN
+			and BroadTree.look_of(BroadTree.Kind.PALM, Season.Kind.WINTER) == PineTree.Look.SNOW)
+	var beach := false
+	for prop: Dictionary in BiomeLibrary.get_biome(&"beach").props:
+		beach = beach or BroadTree.is_broad(prop["path"])
+	var elsewhere := 0
+	for id: StringName in BiomeLibrary.all_ids():
+		for prop: Dictionary in BiomeLibrary.get_biome(id).props:
+			if BroadTree.is_broad(prop["path"]) and BroadTree.kind_of(prop["path"]) == BroadTree.Kind.ROUND:
+				elsewhere += 1
+	_check("palms grow on the beach and broadleaves in several biomes", beach and elsewhere >= 3,
+			"%s %d" % [beach, elsewhere])
+	var sizes := true
+	var trees: Array[MeshInstance3D] = []
+	for kind: BroadTree.Kind in [BroadTree.Kind.ROUND, BroadTree.Kind.PALM]:
+		for pick in BroadTree.SHAPES:
+			var tree := BroadTree.make(kind, PineTree.Look.GREEN, pick)
+			trees.append(tree)
+			var bounds := tree.mesh.get_aabb()
+			sizes = sizes and bounds.end.y > 0.85 and bounds.end.y < 1.15 and bounds.position.y < 0.0 \
+					and bounds.size.x < 1.2 and tree.mesh.get_surface_count() == 1
+	_check("every broadleaf and palm is about a unit tall, rooted, one surface", sizes)
+	var fronds := ((trees[-1].material_override as ShaderMaterial).get_shader_parameter("fringe_map") as Texture2D).get_image()
+	var clear := 0
+	for x in fronds.get_width():
+		if fronds.get_pixel(x, int(fronds.get_height() * 0.5)).a < 0.5:
+			clear += 1
+	_check("a frond is leaflets with gaps between them",
+			clear > fronds.get_width() / 8 and clear < fronds.get_width() * 9 / 10)
+	## Its relief is rings round the trunk, so it tilts up and down the texture, not across.
+	var rings := ((trees[-1].material_override as ShaderMaterial).get_shader_parameter("bark_normal_map") as Texture2D).get_image()
+	var tilt := 0.0
+	for y in rings.get_height():
+		tilt += absf(rings.get_pixel(100, y).g - 0.5)
+	_check("the palm's bark is ringed", tilt / rings.get_height() > 0.03)
+	for tree in trees:
+		tree.free()
+
+
+## Pines: one to three layers, needles cut out of their fringes, normal maps on both materials.
+func _test_pines() -> void:
+	var tree := BiomeLibrary.PROP_ROOT + "kenney_survival-kit/Models/GLB format/tree-tall.glb"
+	_check("conifers are pines and rocks are not", PineTree.is_pine(tree)
+			and not PineTree.is_pine(tree.replace("tree-tall", "rock-a")))
+	_check("pines turn gold in the fall and white in winter",
+			PineTree.look_of(tree, Season.Kind.SUMMER) == PineTree.Look.GREEN
+			and PineTree.look_of(tree, Season.Kind.FALL) == PineTree.Look.GOLD
+			and PineTree.look_of(tree, Season.Kind.WINTER) == PineTree.Look.SNOW)
+	var layers := {}
+	var sizes := true
+	var pines: Array[MeshInstance3D] = []
+	for pick in range(-18, 18):
+		var pine := PineTree.make(PineTree.Look.GREEN, pick)
+		pines.append(pine)
+		layers[pine.get_meta("layers")] = true
+		var bounds := pine.mesh.get_aabb()
+		sizes = sizes and bounds.end.y > 0.95 and bounds.end.y < 1.1 and bounds.position.y < 0.0 \
+				and bounds.size.x < 0.75 and pine.mesh.get_surface_count() == 1
+	_check("pines have one, two or three layers", layers.size() == 3 and layers.has(1) and layers.has(3))
+	_check("every pine is about a unit tall and rooted", sizes)
+	_check("the same pick is the same tree", pines[0].mesh == pines[18].mesh)
+	var leaf := pines[0].material_override as ShaderMaterial
+	var fringe := (leaf.get_shader_parameter("fringe_map") as Texture2D).get_image()
+	var clear := 0
+	for x in fringe.get_width():
+		if fringe.get_pixel(x, int(fringe.get_height() * 0.6)).a < 0.5:
+			clear += 1
+	_check("a fringe is needles with gaps between them",
+			clear > fringe.get_width() / 8 and clear < fringe.get_width() * 9 / 10)
+	_check("its normal map is not flat", _bumpy(leaf.get_shader_parameter("mat_normal_map")))
+	_check("nor the bark's", _bumpy(leaf.get_shader_parameter("bark_normal_map")))
+	for pine in pines:
+		pine.free()
+
+
+func _test_ground_noise() -> void:
+	var size := GroundNoise.SIZE
+	var began := Time.get_ticks_msec()
+	var noise := GroundNoise.draw_layered()
+	var stones := GroundNoise.draw_stones()
+	print("ground noise drawn in %d ms" % (Time.get_ticks_msec() - began))
+	var low := 1.0
+	var high := 0.0
+	## No step between neighbours, across the edges where it repeats above all.
+	var step := 0.0
+	for i in size:
+		for at in [i * size + size - 1, (size - 1) * size + i, i * size + i]:
+			low = minf(low, noise[at])
+			high = maxf(high, noise[at])
+		step = maxf(step, absf(noise[i * size] - noise[i * size + size - 1]))
+		step = maxf(step, absf(noise[i] - noise[(size - 1) * size + i]))
+	_check("the ground's noise is between 0 and 1 and varies", low >= 0.0 and high <= 1.0 and high - low > 0.4)
+	_check("it repeats without a seam", step < 0.2)
+	var within := 0
+	for i in size * size:
+		if stones[i * 3] < 0.0:
+			within += 1
+	_check("stones lie about, with ground between them",
+			within > size * size / 20 and within < size * size / 3)
+
+
+func _bumpy(texture: Texture2D) -> bool:
+	var image := texture.get_image()
+	var lean := 0.0
+	for x in image.get_width():
+		lean += absf(image.get_pixel(x, 100).r - 0.5)
+	return lean / image.get_width() > 0.03
+
+
+## Up a slope between chunks the colours run into one another: no step across it, and none where it
+## meets the ground at its foot.
+func _test_slope_colors() -> void:
+	var worst := 0.0
+	var slopes := 0
+	for world_seed: int in [3, 17, 42]:
+		var plan := WorldGenerator.plan(world_seed)
+		for index in 16:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash(world_seed) ^ (index * 2654435761)
+			var ctx := WorldGenerator.context(plan["tiers"], index, plan["river"], plan["entrances"],
+					plan["shape_seed"])
+			ctx["layout"] = plan["biomes"]
+			var biome := BiomeLibrary.get_biome(plan["biomes"][index])
+			var terrain := WorldGenerator.heightmap(biome, rng, ctx)
+			var own := Season.ground_color(biome.id, biome.ground_color)
+			for ramp: Dictionary in terrain.ramps:
+				slopes += 1
+				var lane: int = ramp["start"] + 1
+				var last: Color
+				for depth in range(int(ramp["length"]), -1, -1):
+					var tile := WorldGenerator._from_side(64, ramp["side"], mini(depth, int(ramp["length"]) - 1), lane)
+					var corner := Vector2(tile)
+					if depth == int(ramp["length"]):
+						corner -= Vector2(ChunkMesher.NEIGHBOUR_DX[ramp["side"]], ChunkMesher.NEIGHBOUR_DZ[ramp["side"]])
+					if ramp["side"] < 2:
+						corner += Vector2(ChunkMesher.NEIGHBOUR_DX[ramp["side"]], ChunkMesher.NEIGHBOUR_DZ[ramp["side"]])
+					var here := terrain.paint.tint(own, Vector3(corner.x * 2.0, 99.0, corner.y * 2.0),
+							GroundPaint.Kind.GROUND, tile)
+					var before := last
+					if depth == int(ramp["length"]):
+						before = terrain.paint._owner_color(0, corner, 0)
+					worst = maxf(worst, maxf(absf(here.r - before.r), maxf(absf(here.g - before.g), absf(here.b - before.b))))
+					last = here
+	_check("colours run into one another up a slope between chunks", slopes > 10 and worst < 0.35,
+			"%d slopes, worst step %.2f" % [slopes, worst])
+
+
 func _test_no_cracks() -> void:
 	var plan := WorldGenerator.plan(17)
 	var cell := 1
@@ -2673,6 +3142,7 @@ func _test_organic_edges() -> void:
 	_test_no_cracks()
 	_test_day_and_night()
 	_test_paths()
+	_test_slope_colors()
 	var tiles := WorldGenerator.CHUNK_TILES
 	var lobed := 0
 	var depths := {}
@@ -3066,7 +3536,12 @@ func _test_dungeons() -> void:
 		_check("%s: an entry, a way out and its own bounds" % id, dungeon.exit_door() != null
 				and Dungeon.containing(get_tree(), entry) == dungeon
 				and Dungeon.near_exit(get_tree(), dungeon.exit_door().door_position()) == dungeon
-				and Dungeon.near_exit(get_tree(), entry) == null)
+				and Dungeon.near_exit(get_tree(), entry) == null,
+				"inside %s, out at the door %s, not at the entry %s" % [
+						Dungeon.containing(get_tree(), entry) == dungeon,
+						dungeon.exit_door() != null and Dungeon.near_exit(get_tree(),
+								dungeon.exit_door().door_position()) == dungeon,
+						Dungeon.near_exit(get_tree(), entry) == null])
 		_check("%s: skeletons and chests to find" % id, dungeon.monsters.size() >= 5
 				and dungeon.chests.size() >= 3, "%d monsters, %d chests" % [dungeon.monsters.size(),
 						dungeon.chests.size()])
@@ -3155,6 +3630,36 @@ func _test_bombs_and_flippers() -> void:
 	_check("the river's current is too strong even with flippers", hero.is_swept())
 	hero._river = {}
 
+	## The town well is a shaft to jump down, with the way in at the bottom.
+	var town_ctx := WorldGenerator.lone_context(BiomeLibrary.get_biome(&"town"))
+	town_ctx["entrance"] = &"well"
+	var town := Chunk.new()
+	add_child(town)
+	town.build(6, &"town", _rng(77), town_ctx)
+	var well := town.entrance
+	_check("the town has its well, open, over a shaft sunk through the ground",
+			well != null and well.revealed and well.carved and well.get_node_or_null("Shaft") != null
+			and well.get_node_or_null("Portal") != null)
+	if well != null:
+		var under := 0
+		for corner in (town.get_node("Terrain") as MeshInstance3D).mesh.get_faces():
+			if absf(corner.x - well.position.x) < 0.9 and absf(corner.z - well.position.z) < 0.9:
+				under += 1
+		var deep := Vector3.DOWN * DungeonEntrance.WELL_DEPTH
+		_check("there is no ground under it", under == 0, str(under))
+		_check("standing at it, or on its wall, goes nowhere",
+				DungeonEntrance.walked_into(get_tree(), well.exit_position()) == null
+				and DungeonEntrance.walked_into(get_tree(), well.global_position
+					+ Vector3(1.9, 0, 0)) == null
+				and DungeonEntrance.walked_into(get_tree(), well.global_position
+					+ Vector3(1.2, DungeonEntrance.WELL_WALL, 0)) == null
+				and DungeonEntrance.walked_into(get_tree(), well.global_position + Vector3.UP) == null)
+		_check("dropping down it does, well before the bottom",
+				DungeonEntrance.walked_into(get_tree(), well.global_position + deep * 0.5) == well
+				and DungeonEntrance.walked_into(get_tree(), well.global_position + deep) == well
+				and DungeonEntrance.walked_into(get_tree(), well.walk_position()) == well)
+	town.free()
+
 	## Secrets: a blast opens the cracked wall; a blow opens the tree.
 	for id: StringName in [&"plains", &"fields"]:
 		var biome := BiomeLibrary.get_biome(id)
@@ -3169,7 +3674,7 @@ func _test_bombs_and_flippers() -> void:
 			chunk.free()
 			continue
 		_check("hidden, it cannot be gone through",
-				DungeonEntrance.near_door(get_tree(), entrance.door_position()) == null)
+				DungeonEntrance.walked_into(get_tree(), entrance.walk_position()) == null)
 		if id == &"plains":
 			DungeonEntrance.struck(get_tree(), entrance.to_global(Vector3(0, 1, DungeonEntrance.WALL_FACE)), 1.0)
 			_check("a blow does not open the cracked wall", not entrance.revealed)
@@ -3181,8 +3686,9 @@ func _test_bombs_and_flippers() -> void:
 			_check("a blow well away from the tree does nothing", not entrance.revealed)
 			DungeonEntrance.struck(get_tree(), entrance.to_global(Vector3(0, 1, 2.2)), 1.2)
 			_check("a sword's reach from the trunk opens the door in it", entrance.revealed)
-		_check("and then it can be gone through",
-				DungeonEntrance.near_door(get_tree(), entrance.door_position()) == entrance)
+		_check("and then walking into it goes through, and where you come back out does not",
+				DungeonEntrance.walked_into(get_tree(), entrance.walk_position()) == entrance
+				and DungeonEntrance.walked_into(get_tree(), entrance.exit_position()) == null)
 		chunk.free()
 
 	for body_pid in [pid, other_pid, far_pid]:
@@ -3191,3 +3697,1346 @@ func _test_bombs_and_flippers() -> void:
 	for body in [hero, other, far]:
 		if is_instance_valid(body):
 			body.queue_free()
+
+
+func _test_arms() -> void:
+	print("\n--- better swords and shields")
+	var pid := PlayerRegistry.make_pid(1, 1)
+	PlayerRegistry.add_entry(pid, &"knight")
+	var hero := PlayerCharacter.new()
+	Combatant.setup_body(hero, 0.42, 1.6)
+	add_child(hero)
+	hero.configure(pid, ArchetypeDB.get_archetype(&"knight"))
+	hero.global_position = Vector3(-500.0, 50.0, -500.0)
+
+	var on_disk := true
+	for entry: Dictionary in ItemDB.SWORDS + ItemDB.SHIELDS:
+		on_disk = on_disk and ResourceLoader.exists(ItemDB.ASSET_ROOT + String(entry["model"]))
+	_check("every sword and shield has its model", on_disk
+			and ItemDB.SWORDS.size() == ItemDB.MAX_SWORD + 1
+			and ItemDB.SHIELDS.size() == ItemDB.MAX_SHIELD + 1)
+	_check("the upgrades are found in chests, in the caves and in the shop",
+			ItemDB.CHEST_CYCLE.has(ItemDB.SWORD_UP) and ItemDB.CHEST_CYCLE.has(ItemDB.SHIELD_UP)
+			and CaveRoom.CHEST_ITEMS.has(ItemDB.SWORD_UP) and CaveRoom.CHEST_ITEMS.has(ItemDB.SHIELD_UP)
+			and ItemDB.price(ItemDB.SWORD_UP) > 0 and ItemDB.price(ItemDB.SHIELD_UP) > 0
+			and ItemDB.ORDER.find(ItemDB.FLIPPERS) == 19)
+	_check("a knight starts with the first of each, in hand",
+			hero.weapon_level == 0 and hero.off_hand_level == 0
+			and hero.visual.held_path("handslot.r").get_file() == "sword_1handed.gltf"
+			and hero.visual.held_path("handslot.l").get_file() == "shield_round.gltf")
+	var swing := hero.basic_attack()
+	_check("and swings the plain sword", swing.id == &"sword_swing" and swing.damage == 1)
+
+	_check("a sword upgrade is used up, not carried", hero.add_item(ItemDB.SWORD_UP)
+			and hero.weapon_level == 1 and not hero.gear.has(ItemDB.SWORD_UP))
+	_check("the greatsword is in the sword hand",
+			hero.visual.held_path("handslot.r").get_file() == "sword_2handed.gltf"
+			and hero.visual.attachment("handslot.r") != null
+			and hero.visual.attachment("handslot.r").get_parent() is BoneAttachment3D
+			and hero.visual.held_path("handslot.l").get_file() == "shield_round.gltf")
+	var attachments := 0
+	for child in hero.visual.skeleton.get_children():
+		if child is BoneAttachment3D and not child.is_queued_for_deletion():
+			attachments += 1
+	_check("and the old one is gone from it", attachments == 2, str(attachments))
+	var better := hero.basic_attack()
+	_check("it hits harder and reaches further, with the same swing",
+			better.damage == 2 and better.range > swing.range and better.animation == swing.animation
+			and better.wind_up == swing.wind_up and better.id == &"sword_swing@1.0")
+	_check("so does the spin", hero.charged_attack().damage == 2
+			and hero.charged_attack().range > hero.archetype.charged_attack.range)
+	_check("the host knows the better swing by name",
+			AbilityDB.get_ability(&"sword_swing@1") == better
+			and AbilityDB.get_ability(&"sword_swing@9") == null
+			and AbilityDB.base_id(better.id) == &"sword_swing")
+	_check("the hero can swing it", hero.use_ability(-1) and hero.cooldown_fraction(better) > 0.0)
+	hero.add_item(ItemDB.SWORD_UP)
+	_check("the second is the last", hero.weapon_level == 2 and hero.basic_attack().damage == 3
+			and not hero.can_take(ItemDB.SWORD_UP) and not hero.add_item(ItemDB.SWORD_UP)
+			and hero.visual.held_path("handslot.r").get_file() == "sword_2handed_color.gltf")
+
+	## Shields: each covers more, and the last bites back.
+	var side := hero.global_position + (hero.facing() + hero.facing().cross(Vector3.UP) * 2.5).normalized() * 3.0
+	_check("the round shield does not cover that far round to the side", not hero.blocks_from(side))
+	var files: Array[String] = []
+	for level in range(1, ItemDB.MAX_SHIELD + 1):
+		hero.add_item(ItemDB.SHIELD_UP)
+		files.append(hero.visual.held_path("handslot.l").get_file())
+	_check("three shield upgrades, each a different shield on the arm",
+			hero.off_hand_level == ItemDB.MAX_SHIELD and not hero.can_take(ItemDB.SHIELD_UP)
+			and files == (["shield_badge.gltf", "shield_square.gltf", "shield_spikes.gltf"] as Array[String]),
+			str(files))
+	_check("the better shield covers the side", hero.blocks_from(side)
+			and not hero.blocks_from(hero.global_position - hero.facing() * 3.0))
+	var names_ok: bool = ItemDB.sword(2)["name"] != ItemDB.sword(0)["name"] \
+			and ItemDB.shield(3)["name"] != ItemDB.shield(2)["name"]
+	_check("each has a name of its own", names_ok)
+
+	## A spiked shield hurts what strikes it.
+	var monster := Monster.new()
+	Chunk._add_body_shape(monster, 0.45, 1.7)
+	add_child(monster)
+	monster.global_position = hero.global_position + hero.facing() * 2.0
+	monster.configure(MonsterDB.get_monster(&"skeleton_warrior"))
+	var monster_health := monster.health
+	var health := hero.health
+	hero.blocking = true
+	hero.take_damage(1, monster.global_position, 4.0, 0.0)
+	_check("a blow on the spiked shield costs nothing, and hurts whoever struck it",
+			hero.health == health and monster.health == monster_health - 1,
+			"%d -> %d" % [monster_health, monster.health])
+	hero.set_off_hand_level(2)
+	monster_health = monster.health
+	hero.take_damage(1, monster.global_position, 4.0, 0.0)
+	_check("the tower shield has no spikes", monster.health == monster_health)
+	hero.blocking = false
+	hero.set_off_hand_level(3)
+
+	## Saved with the hero, and put back on a fresh one.
+	var state := hero.save_state()
+	_check("a saved hero keeps their sword and shield",
+			state["sword_level"] == 2 and state["shield_level"] == 3)
+	hero.set_weapon_level(0)
+	hero.set_off_hand_level(0)
+	hero.restore_state(state)
+	_check("and gets them back in hand", hero.weapon_level == 2 and hero.off_hand_level == 3
+			and hero.visual.held_path("handslot.r").get_file() == "sword_2handed_color.gltf"
+			and hero.visual.held_path("handslot.l").get_file() == "shield_spikes.gltf")
+
+	PlayerRegistry.roster.erase(pid)
+	PlayerRegistry.despawn(pid)
+	hero.queue_free()
+	monster.queue_free()
+
+
+func _arms_hero(seat: int, id: StringName) -> PlayerCharacter:
+	var pid := PlayerRegistry.make_pid(1, seat)
+	PlayerRegistry.add_entry(pid, id)
+	var hero := PlayerCharacter.new()
+	Combatant.setup_body(hero, 0.42, 1.6)
+	add_child(hero)
+	hero.configure(pid, ArchetypeDB.get_archetype(id))
+	hero.global_position = Vector3(-500.0 - seat * 4.0, 50.0, -500.0)
+	return hero
+
+
+func _test_other_arms() -> void:
+	print("\n--- the other heroes' weapons, and what goes in their other hand")
+	var sound := true
+	var why := ""
+	for id: StringName in ArchetypeDB.ORDER:
+		var archetype := ArchetypeDB.get_archetype(id)
+		var arms: Dictionary = ItemDB.ARMS.get(id, {})
+		if arms.is_empty() or arms["attacks"] != [archetype.basic_attack.id, archetype.charged_attack.id]:
+			sound = false
+			why = "%s: attacks" % id
+			continue
+		if archetype.weapon_paths != ItemDB.held(id, 0, 0):
+			sound = false
+			why = "%s: starts with %s" % [id, archetype.weapon_paths]
+		for line: String in ["weapon", "off"]:
+			for entry: Dictionary in arms[line]:
+				var files: Array = [entry["model"]] + (entry.get("second", {}) as Dictionary).values() \
+						+ (entry.get("drawn", {}) as Dictionary).values()
+				for file: String in files:
+					if file != "" and not ResourceLoader.exists(ItemDB.ASSET_ROOT + file):
+						sound = false
+						why = "%s: no %s" % [id, file]
+				for clip: String in [entry.get("aim", ""), entry.get("release", ""),
+						(entry.get("charged", {}) as Dictionary).get("animation", "")]:
+					if clip != "" and not RigAnimations.has_clip(clip):
+						sound = false
+						why = "%s: no clip %s" % [id, clip]
+		if ItemDB.max_weapon(id) < 1 or ItemDB.max_off_hand(id) < 1 \
+				or ItemDB.max_weapon(id) > ItemDB.MAX_LEVEL or ItemDB.max_off_hand(id) > ItemDB.MAX_LEVEL:
+			sound = false
+			why = "%s: nothing to find" % id
+		## Every attack a hero can come to make exists, by the name the host is sent, with a
+		## clip to play; and each weapon is better than the last.
+		for weapon in ItemDB.max_weapon(id) + 1:
+			for off in ItemDB.max_off_hand(id) + 1:
+				for base: AbilityData in [archetype.basic_attack, archetype.charged_attack]:
+					var made := AbilityDB.for_arms(base, weapon, off)
+					if made == null or not RigAnimations.has_clip(made.animation) \
+							or AbilityDB.get_ability(made.id) != made \
+							or AbilityDB.base_id(made.id) != base.id \
+							or made.damage != base.damage + weapon:
+						sound = false
+						why = "%s: %s at %d.%d" % [id, base.id, weapon, off]
+	_check("every hero has two lines of arms, with models, clips and attacks for each level",
+			sound, why)
+	_check("an attack is not made past the end of a hero's line",
+			AbilityDB.get_ability(&"magic_bolt@2.0") == null
+			and AbilityDB.get_ability(&"magic_ring@1.2") == null
+			and AbilityDB.get_ability(&"skeleton_slash@1.0") == null)
+
+	## Barbarian: a hand axe, then a great axe swung with both hands; then a shield to block with.
+	var barbarian := _arms_hero(2, &"barbarian")
+	var chop := barbarian.basic_attack()
+	_check("the barbarian starts with a hand axe, chopped with one hand, and no shield",
+			barbarian.visual.held_path("handslot.r").get_file() == "axe_1handed.gltf"
+			and barbarian.visual.held_path("handslot.l") == ""
+			and chop.animation == "melee/Melee_1H_Attack_Chop"
+			and not barbarian.has_item(ItemDB.SHIELD))
+	_check("a weapon upgrade is the great axe, swung with both",
+			barbarian.can_take(ItemDB.SWORD_UP) and barbarian.add_item(ItemDB.SWORD_UP)
+			and barbarian.visual.held_path("handslot.r").get_file() == "axe_2handed.gltf"
+			and barbarian.basic_attack().animation == "melee/Melee_2H_Attack_Chop"
+			and barbarian.basic_attack().damage == 2 and barbarian.basic_attack().range > chop.range
+			and barbarian.basic_attack().wind_up == chop.wind_up
+			and barbarian.charged_attack().damage == 2)
+	_check("and it is the last", not barbarian.can_take(ItemDB.SWORD_UP)
+			and not barbarian.add_item(ItemDB.SWORD_UP) and barbarian.weapon_level == 1)
+	var ahead := barbarian.global_position + barbarian.facing() * 3.0
+	barbarian.blocking = true
+	_check("with no shield there is nothing to block with", not barbarian.blocks_from(ahead))
+	barbarian.blocking = false
+	_check("the other hand takes a mug, on the second button",
+			barbarian.add_item(ItemDB.SHIELD_UP)
+			and barbarian.visual.held_path("handslot.l").get_file() == "mug_full.gltf"
+			and barbarian.has_item(ItemDB.MUG) and not barbarian.has_item(ItemDB.SHIELD)
+			and barbarian.hotkeys[ItemDB.SLOT_SHIELD] == ItemDB.MUG
+			and barbarian.item_ready(ItemDB.MUG)
+			and not barbarian.can_take(ItemDB.SHIELD_UP))
+	_check("sober, a blow is what the axe makes it and a hit is what it is",
+			barbarian.damage_bonus() == 0 and not barbarian.is_buzzed())
+	## Something to hit, with health to spare.
+	var dummy := Monster.new()
+	Chunk._add_body_shape(dummy, 0.45, 1.7)
+	add_child(dummy)
+	dummy.global_position = barbarian.global_position + barbarian.facing() * 1.5
+	dummy.configure(MonsterDB.get_monster(&"skeleton_warrior"))
+	dummy.max_health = 40
+	dummy.health = 40
+	CombatResolver.apply(barbarian.basic_attack(), barbarian, [dummy], barbarian.global_position)
+	var sober_hit := 40 - dummy.health
+	var walk := barbarian.archetype.move_speed
+	_check("a drink drains the mug, and cannot be had again until it has refilled",
+			barbarian.drink() and barbarian.is_buzzed() and not barbarian.item_ready(ItemDB.MUG)
+			and barbarian.visual.held_path("handslot.l").get_file() == "mug_empty.gltf"
+			and not barbarian.drink())
+	dummy.health = 40
+	CombatResolver.apply(barbarian.basic_attack(), barbarian, [dummy], barbarian.global_position)
+	_check("with a drink inside, every blow is a point heavier",
+			sober_hit == barbarian.basic_attack().damage
+			and 40 - dummy.health == sober_hit + ItemDB.MUG_DAMAGE,
+			"%d then %d" % [sober_hit, 40 - dummy.health])
+	dummy.health = 40
+	CombatResolver.apply(AbilityDB.get_ability(&"sword_swing"), dummy, [barbarian], dummy.global_position)
+	var health := barbarian.health
+	barbarian.health = barbarian.max_health
+	_check("and so is every one taken", health == barbarian.max_health - 1 - ItemDB.MUG_HURT,
+			"%d of %d" % [health, barbarian.max_health])
+	_check("they are quicker on their feet for it", ItemDB.MUG_SPEED > 1.0 and walk > 0.0)
+	barbarian._tick_mug(ItemDB.MUG_TIME + 0.1)
+	_check("it wears off, with the mug still empty", not barbarian.is_buzzed()
+			and barbarian.damage_bonus() == 0 and not barbarian.item_ready(ItemDB.MUG)
+			and barbarian.visual.held_path("handslot.l").get_file() == "mug_empty.gltf")
+	barbarian._tick_mug(ItemDB.MUG_REFILL)
+	_check("and then the mug is full again", barbarian.item_ready(ItemDB.MUG)
+			and barbarian.visual.held_path("handslot.l").get_file() == "mug_full.gltf")
+	_check("the mug crosses the wire on the end of the list, moving nothing",
+			ItemDB.ORDER[ItemDB.ORDER.size() - 1] == ItemDB.MUG
+			and ItemDB.ORDER.find(ItemDB.SHIELD_UP) == 21)
+	dummy.queue_free()
+	if barbarian.visual != null:
+		barbarian.visual.stop_action()
+	var kept := barbarian.save_state()
+	var again := _arms_hero(6, &"barbarian")
+	again.restore_state(kept)
+	_check("a saved barbarian comes back with both", again.weapon_level == 1
+			and again.off_hand_level == 1 and again.has_item(ItemDB.MUG)
+			and again.hotkeys[ItemDB.SLOT_SHIELD] == ItemDB.MUG
+			and again.visual.held_path("handslot.r").get_file() == "axe_2handed.gltf"
+			and again.visual.held_path("handslot.l").get_file() == "mug_full.gltf")
+
+	## Thief: a second dagger; then a hand crossbow at the hip, drawn for the volley.
+	var thief := _arms_hero(3, &"thief")
+	var flurry := thief.charged_attack()
+	thief.add_item(ItemDB.SWORD_UP)
+	_check("the thief's upgrade is a second dagger, and both stab",
+			thief.visual.held_path("handslot.r").get_file() == "dagger.gltf"
+			and thief.visual.held_path("handslot.l").get_file() == "dagger.gltf"
+			and thief.basic_attack().animation == "melee/Melee_Dualwield_Attack_Stab"
+			and thief.basic_attack().damage == 2)
+	thief.add_item(ItemDB.SHIELD_UP)
+	_check("the hand crossbow is slung on the back, clear of both daggers",
+			thief.visual.held_path("hips").get_file() == "crossbow_1handed.gltf"
+			and thief.visual.attachment("hips").position.length() > 0.2
+			and thief.visual.held_path("handslot.l").get_file() == "dagger.gltf"
+			and thief.visual.held_path("handslot.r").get_file() == "dagger.gltf")
+	var volley := thief.charged_attack()
+	_check("with it the flurry is more bolts, flying further, shot rather than thrown",
+			volley.projectile_count > flurry.projectile_count and volley.range > flurry.range + 5.0
+			and volley.animation.begins_with("ranged/Ranged_1H") and volley.id == &"knife_flurry@1.1"
+			and thief.basic_attack().id == &"dagger_stab@1.0")
+	thief.charge_level = 1.0
+	thief._update_drawn_arms()
+	_check("it is drawn in place of the dagger while the charge is held",
+			thief.visual.held_path("handslot.r").get_file() == "crossbow_1handed.gltf"
+			and thief.visual.held_path("hips") == ""
+			and thief.visual.held_path("handslot.l").get_file() == "dagger.gltf")
+	thief.charge_level = 0.0
+	thief._update_drawn_arms()
+	_check("and put away after", thief.visual.held_path("handslot.r").get_file() == "dagger.gltf"
+			and thief.visual.held_path("hips").get_file() == "crossbow_1handed.gltf")
+	thief._show_slash(volley, thief.facing())
+	thief._update_drawn_arms()
+	_check("anyone watching sees it drawn as the volley goes off",
+			thief.visual.held_path("handslot.r").get_file() == "crossbow_1handed.gltf")
+	var holders := 0
+	for child in thief.visual.skeleton.get_children():
+		if child is BoneAttachment3D and not child.is_queued_for_deletion():
+			holders += 1
+	_check("with nothing left behind in a hand", holders == 2, str(holders))
+
+	## Mage: a wand, then a staff; then a book that opens for the ring.
+	var mage := _arms_hero(4, &"mage")
+	var bolt := mage.basic_attack()
+	var ring := mage.charged_attack()
+	_check("the mage starts with a wand", mage.visual.held_path("handslot.r").get_file() == "wand.gltf"
+			and bolt == mage.archetype.basic_attack)
+	mage.add_item(ItemDB.SWORD_UP)
+	_check("the upgrade is the staff: a harder bolt that flies further and faster",
+			mage.visual.held_path("handslot.r").get_file() == "staff.gltf"
+			and mage.basic_attack().damage == 2 and mage.basic_attack().range > bolt.range
+			and mage.basic_attack().projectile_speed > bolt.projectile_speed)
+	mage.add_item(ItemDB.SHIELD_UP)
+	_check("the other hand takes a spellbook, shut",
+			mage.visual.held_path("handslot.l").get_file() == "spellbook_closed.gltf")
+	_check("and the ring it casts is wider", mage.charged_attack().radius > ring.radius + 1.0
+			and mage.charged_attack().damage == 2)
+	mage.charge_level = 0.5
+	mage._update_drawn_arms()
+	_check("the book is open while the ring is charged",
+			mage.visual.held_path("handslot.l").get_file() == "spellbook_open.gltf"
+			and mage.visual.held_path("handslot.r").get_file() == "staff.gltf")
+	mage.charge_level = 0.0
+	mage._update_drawn_arms()
+	_check("and shut again after",
+			mage.visual.held_path("handslot.l").get_file() == "spellbook_closed.gltf")
+
+	## Archer: a crossbow in the other hand from the bow; then the quiver.
+	var archer := _arms_hero(5, &"archer")
+	var quiver := archer.visual.find_child("Ranger_Quiver", true, false) as Node3D
+	var storm := archer.charged_attack()
+	_check("the archer sets out with a bow and no quiver",
+			archer.visual.held_path("handslot.l").get_file() == "bow_withString.gltf"
+			and quiver != null and not quiver.visible)
+	_check("the bow is carried pointing ahead, and turned upright to shoot",
+			not archer.visual._bow_aimed
+			and not archer.visual.attachment("handslot.l").basis.is_equal_approx(Basis(Vector3.UP, PI)))
+	archer.visual.set_loop("ranged/Ranged_Bow_Aiming_Idle")
+	_check("which the shooting clips do", archer.visual._bow_aimed
+			and archer.visual.attachment("handslot.l").basis.is_equal_approx(Basis(Vector3.UP, PI)))
+	archer.visual.set_loop(archer.archetype.idle_anim)
+	## What flies is the kit's arrow from the bow, and its bolt from either crossbow.
+	var flown: Array = []
+	for shooter: Array in [[archer, archer.basic_attack()], [thief, thief.charged_attack()]]:
+		var missile := Projectile.new()
+		add_child(missile)
+		missile.launch(shooter[0], shooter[1], Vector3(60, 0, 60), Vector3.FORWARD)
+		var model := missile.get_node_or_null("Arrow") as Node3D
+		flown.append(model.scene_file_path.get_file() if model != null else "")
+		missile.queue_free()
+	_check("an arrow in flight is the kit's arrow, and a crossbow's is its bolt",
+			flown == ["arrow_bow.gltf", "arrow_crossbow.gltf"], str(flown))
+	archer.add_item(ItemDB.SHIELD_UP)
+	_check("the quiver is on their back once found, and the storm has more arrows",
+			quiver != null and quiver.visible
+			and archer.charged_attack().projectile_count == storm.projectile_count + 6
+			and archer.charged_attack().projectile_interval == storm.projectile_interval)
+	archer.add_item(ItemDB.SWORD_UP)
+	var shot := archer.basic_attack()
+	_check("the crossbow is shouldered in the right hand, and the bow is gone from the left",
+			archer.visual.held_path("handslot.r").get_file() == "crossbow_2handed.gltf"
+			and archer.visual.held_path("handslot.l") == "")
+	var loosed := Projectile.new()
+	add_child(loosed)
+	loosed.launch(archer, shot, Vector3(60, 0, 60), Vector3.FORWARD)
+	_check("and what it looses is a bolt", loosed.get_node_or_null("Arrow") != null
+			and (loosed.get_node("Arrow") as Node3D).scene_file_path.get_file() == "arrow_crossbow.gltf")
+	loosed.queue_free()
+	_check("it is shot, not drawn: a harder, faster bolt",
+			shot.animation == "ranged/Ranged_2H_Shoot" and shot.damage == 2
+			and shot.projectile_speed > archer.archetype.basic_attack.projectile_speed
+			and archer.weapon()["aim"] == "ranged/Ranged_2H_Aiming")
+	_check("the shop's and the chests' upgrades are for everyone now",
+			ItemDB.display_name(ItemDB.SWORD_UP) == "Weapon Upgrade"
+			and ItemDB.display_name(ItemDB.SHIELD_UP) == "Off-hand Upgrade")
+
+	## The bomb is the kit's model, with the spark Bomb flickers.
+	var bomb := ItemDB.bomb_model(Bomb.RADIUS_BODY)
+	var shell := bomb.get_node_or_null("Shell") as Node3D
+	_check("the bomb is the adventurers kit's, sized to the bomb's body, with a spark on its fuse",
+			shell != null and not shell.find_children("*", "MeshInstance3D", true, false).is_empty()
+			and is_equal_approx(shell.scale.x, Bomb.RADIUS_BODY / ItemDB.BOMB_MODEL_RADIUS)
+			and bomb.get_node_or_null("Spark") != null
+			and ResourceLoader.exists(ItemDB.ASSET_ROOT + ItemDB.BOMB_MODEL))
+	var pickup := ItemDB.build_model(ItemDB.BOMB)
+	_check("and the same one lies in a chest", pickup.find_child("Shell", true, false) != null)
+	pickup.free()
+	bomb.free()
+
+	for gone: PlayerCharacter in [barbarian, again, thief, mage, archer]:
+		PlayerRegistry.roster.erase(gone.pid)
+		PlayerRegistry.despawn(gone.pid)
+		gone.queue_free()
+
+
+func _test_caves() -> void:
+	print("\n--- doors in the cliffs")
+	## Doors: against a real cliff, on ground that can be walked to, never more than a chunk's share.
+	var doors := 0
+	var hidden := 0
+	var carved := 0
+	var sound := true
+	var why := ""
+	var kinds := {}
+	var kept: Chunk = null
+	for world_seed in [3, 17, 42]:
+		var plan := WorldGenerator.plan(world_seed)
+		for cell in (plan["biomes"] as Array).size():
+			var chunk := Chunk.new()
+			add_child(chunk)
+			chunk.build(cell, plan["biomes"][cell], _rng(world_seed * 100 + cell),
+					WorldGenerator.context(plan["tiers"], cell, plan["river"], plan["entrances"],
+							plan["shape_seed"]))
+			sound = sound and chunk.caves.size() <= DungeonEntrance.CAVES_PER_CHUNK
+			for door in chunk.caves:
+				doors += 1
+				hidden += 1 if door.secret else 0
+				carved += 1 if door.carved else 0
+				kinds[door.cave_kind] = true
+				var terrain := chunk.terrain
+				## Just outside the door is the low ground; just inside, the cliff.
+				var out := door.position + door.basis.z * 1.0
+				var into := door.position - door.basis.z * 1.0
+				var low := Vector2i(floori(out.x / ChunkMesher.TILE_SIZE), floori(out.z / ChunkMesher.TILE_SIZE))
+				var high := Vector2i(floori(into.x / ChunkMesher.TILE_SIZE), floori(into.z / ChunkMesher.TILE_SIZE))
+				var fits := terrain.reach[low.y * terrain.size + low.x] != 0 \
+						and terrain.level(high.x, high.y) - terrain.level(low.x, low.y) >= DungeonEntrance.CAVE_CLIFF_STEPS \
+						and absf(door.position.y - ChunkMesher.height_to_world(terrain.level(low.x, low.y))) < 0.01 \
+						and chunk.is_level_ground(door.position + door.exit_local.rotated(Vector3.UP, door.rotation.y),
+								door.position.y)
+				## A plain door is open from the start; a cracked one is not, and is a secret.
+				fits = fits and door.revealed != door.secret and door.kind == DungeonEntrance.Kind.CAVE \
+						and CaveRoom.is_cave(door.dungeon_id) \
+						and (door.secret or not door.cave_kind in [CaveRoom.Kind.HEART, CaveRoom.Kind.SHOP])
+				if not fits:
+					sound = false
+					why += " seed %d chunk %d;" % [world_seed, cell]
+			if kept == null and not chunk.caves.is_empty() and chunk.caves[0].secret:
+				kept = chunk
+			else:
+				chunk.queue_free()
+	_check("there are doors in the cliffs of every map, some of them hidden (3 seeds)",
+			doors >= 18 and hidden >= 4 and hidden < doors, "%d doors, %d hidden" % [doors, hidden])
+	_check("each is at the foot of a real cliff, on ground you can walk to", sound, why)
+	_check("and every one is cut into its cliff", carved == doors, "%d of %d" % [carved, doors])
+	_check("and between them they lead to every kind of room", kinds.size() == CaveRoom.Kind.size(),
+			str(kinds.keys()))
+
+	## A cracked door gives way to a bomb, and to nothing else.
+	var door := kept.caves[0]
+	var inside := door.global_position - door.global_basis.z * 1.0 + Vector3.UP * 0.1
+	var outside := door.global_position + door.global_basis.z * 1.0 + Vector3.UP * 0.1
+	_check("a cracked door is stopped up with cracked rock, and there is no walking into it",
+			door.carved and door._cover_parts.size() == 2
+			and DungeonEntrance.walked_into(get_tree(), door.walk_position()) == null
+			and DungeonEntrance.mouth_at(get_tree(), inside) == null)
+	DungeonEntrance.struck(get_tree(), door.global_position + Vector3.UP, 1.0)
+	_check("a sword does nothing to it", not door.revealed)
+	DungeonEntrance.blasted(get_tree(), door.global_position + door.global_basis.z * 12.0, Bomb.RADIUS)
+	_check("nor a bomb too far off", not door.revealed)
+	DungeonEntrance.blasted(get_tree(), door.global_position + door.global_basis.z * 1.5, Bomb.RADIUS)
+	_check("a bomb against it opens the door", door.revealed and door._cover_parts.is_empty()
+			and DungeonEntrance.walked_into(get_tree(), door.walk_position()) == door)
+	_check("and then walking into it is going through it: no button, and not from outside",
+			DungeonEntrance.mouth_at(get_tree(), inside) == door
+			and DungeonEntrance.mouth_at(get_tree(), outside) == null
+			and DungeonEntrance.mouth_at(get_tree(), inside + door.global_basis.x * 1.5) == null
+			and DungeonEntrance.walked_into(get_tree(), door.exit_position()) == null
+			and door.find_children("*", "Label3D", true, false).is_empty())
+	## The cliff itself has the doorway cut out of it: no rock across the middle of the arch,
+	## rock above it and beside it.
+	var faces := (kept.get_node("Terrain") as MeshInstance3D).mesh.get_faces()
+	var rock_at := func(across: float, up: float) -> int:
+		var point := door.position + door.basis.x * across + Vector3.UP * up
+		var count := 0
+		for index in range(0, faces.size(), 3):
+			var a := faces[index]
+			if absf((a - point).dot(door.basis.z)) > 0.01 or a.distance_squared_to(point) > 16.0:
+				continue
+			var b := faces[index + 1]
+			var c := faces[index + 2]
+			var normal := (b - a).cross(c - a)
+			if absf(normal.normalized().dot(door.basis.z)) < 0.99:
+				continue
+			if Geometry3D.ray_intersects_triangle(point + door.basis.z, -door.basis.z, a, b, c) != null \
+					or Geometry3D.ray_intersects_triangle(point + door.basis.z, -door.basis.z, a, c, b) != null:
+				count += 1
+		return count
+	var top := DungeonEntrance.CAVE_STRAIGHT + DungeonEntrance.CAVE_HALF_WIDTH
+	_check("the doorway is cut out of the cliff's own face",
+			rock_at.call(0.0, 0.8) == 0 and rock_at.call(0.0, top - 0.1) == 0
+			and rock_at.call(DungeonEntrance.CAVE_HALF_WIDTH - 0.1, 0.4) == 0
+			and rock_at.call(0.0, top + 0.15) == 1
+			and rock_at.call(DungeonEntrance.CAVE_HALF_WIDTH + 0.1, 0.4) == 1
+			and rock_at.call(DungeonEntrance.CAVE_HALF_WIDTH - 0.05, top - 0.1) == 1,
+			"%d %d %d / %d %d %d" % [rock_at.call(0.0, 0.8), rock_at.call(0.0, top - 0.1),
+				rock_at.call(DungeonEntrance.CAVE_HALF_WIDTH - 0.1, 0.4), rock_at.call(0.0, top + 0.15),
+				rock_at.call(DungeonEntrance.CAVE_HALF_WIDTH + 0.1, 0.4),
+				rock_at.call(DungeonEntrance.CAVE_HALF_WIDTH - 0.05, top - 0.1)])
+	## Cliff tops are rounded over, and not ruled: a bullnose along the edge, to look at only.
+	var edge := [[Vector2(2, 5), Vector2(10, 5), 3.0, Vector2(0, -1), [Color.GREEN, Color.GRAY]]]
+	var nose_paths := ChunkMesher.ledge_paths(edge, false)
+	var nose := ChunkMesher.build_bullnose(nose_paths, Vector2(100, 200), 128.0)
+	var crests := {}
+	var proud := 0.0
+	var back := 0.0
+	var low := 0.0
+	for corner in nose.get_faces():
+		proud = maxf(proud, corner.z - 5.0)
+		back = maxf(back, 5.0 - corner.z)
+		low = minf(low, corner.y - 3.0)
+		if absf(corner.z - (5.0 - ChunkMesher.NOSE_CREST)) < 0.001 and corner.x > 3.5 and corner.x < 8.5:
+			crests[snappedf(corner.y - 3.0, 0.001)] = true
+	var heights: Array = crests.keys()
+	_check("a cliff's edge is a bullnose: it swells from the ground, rolls over the edge and tucks back into the face",
+			nose_paths.size() == 1 and (nose_paths[0][0] as PackedVector2Array).size() == 17
+			and proud > 0.08 and proud < 0.3 and back > 0.35 and back < 0.65 and low < -0.15 and low > -0.6,
+			"%.2f out, %.2f back, %.2f down" % [proud, back, low])
+	_check("and its height wanders along the edge, a little", heights.size() >= 4
+			and heights.min() > 0.0 and heights.max() < 0.16 and heights.max() - heights.min() > 0.02,
+			str(heights))
+	var lips := kept.get_node_or_null("Bullnose") as MeshInstance3D
+	_check("a chunk with cliffs has them, drawn and nothing more",
+			lips != null and lips.mesh != null and lips.mesh.get_faces().size() > 300
+			and lips.get_child_count() == 0
+			and ChunkMesher.edge_segments([[Vector2(0, 0), Vector2(1, 0), 3.0, 3.0, 2.6, 2.6,
+				Vector3.BACK, Color.GRAY, Color.GREEN]]).is_empty())
+	_check("with a way in behind it that runs back into the dark",
+			door.get_node_or_null("Inside") != null
+			and (door.get_node("Inside") as MeshInstance3D).mesh.get_aabb().size.z
+				> DungeonEntrance.CAVE_DEPTH - 0.01)
+	_check("and a saved world remembers it",
+			DungeonEntrance.revealed_names(get_tree()).has(String(door.name)))
+	var image := DungeonEntrance.crack_texture().get_image()
+	var dark := 0
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x, y).r < 0.5:
+				dark += 1
+	_check("the cracked rock has cracks drawn on it, but is mostly rock",
+			dark > 150 and dark < image.get_width() * image.get_height() / 6, str(dark))
+	var low_point := Vector3.INF
+	var high_point := -Vector3.INF
+	for corner in DungeonEntrance.arch_face(1.0, 0.5).get_faces():
+		low_point = low_point.min(corner)
+		high_point = high_point.max(corner)
+	_check("a door is an arch: straight sides under a half-circle, standing on its flat end",
+			low_point.is_equal_approx(Vector3(-1, 0, 0)) and high_point.is_equal_approx(Vector3(1, 1.5, 0)),
+			"%s to %s" % [low_point, high_point])
+
+	## The rooms behind them.
+	var rooms := Node3D.new()
+	add_child(rooms)
+	var built := {}
+	for kind in CaveRoom.Kind.size():
+		var id := CaveRoom.cave_id(90 + kind, 0)
+		var room := CaveRoom.make(id, kind as CaveRoom.Kind, 3, 0)
+		rooms.add_child(room)
+		room.build(kind)
+		built[kind] = room
+	var all_sound := true
+	for kind: int in built:
+		var room: Dungeon = built[kind]
+		var entry := room.entry_position()
+		all_sound = all_sound and room.cave and room.bounds.has_point(entry) \
+				and room.exit_door() != null \
+				and room.exit_door().door_position().distance_to(entry) < 3.4 \
+				and Dungeon.near_exit(get_tree(), entry) == null \
+				and Dungeon.near_exit(get_tree(), room.exit_door().door_position()) == room \
+				and Dungeon.containing(get_tree(), entry) == room \
+				and Dungeon.by_id(get_tree(), room.dungeon_id) == room
+		for other: int in built:
+			if other != kind:
+				all_sound = all_sound and not (built[other] as Dungeon).bounds.intersects(room.bounds)
+	_check("each room is a dungeon of its own: a way in, a way out beside it, apart from the rest",
+			all_sound)
+	var treasure: Dungeon = built[CaveRoom.Kind.CHEST]
+	_check("a treasure cave has a chest with gear in it, unlocked",
+			treasure.big_chest != null and not treasure.big_chest.locked
+			and ItemDB.exists(treasure.big_chest.item_id) and treasure.monsters.is_empty())
+	var hearts: Dungeon = built[CaveRoom.Kind.HEART]
+	_check("a heart cave's chest holds a heart container",
+			hearts.big_chest != null and hearts.big_chest.item_id == ItemDB.HEART)
+	var den: Dungeon = built[CaveRoom.Kind.MONSTERS]
+	_check("a den has skeletons, and a chest locked until the first of them falls",
+			den.monsters.size() >= 3 and den.boss != null and den.big_chest != null
+			and den.big_chest.locked and den.big_chest.item_id == &"")
+	var nearest := INF
+	for monster in den.monsters:
+		nearest = minf(nearest, monster.global_position.distance_to(den.entry_position()))
+	_check("they wait at the far end, not on the doorstep", nearest > 6.0, "%.1f" % nearest)
+	var stall: Shop = null
+	for node in get_tree().get_nodes_in_group("shops"):
+		if (built[CaveRoom.Kind.SHOP] as Dungeon).is_ancestor_of(node):
+			stall = node
+	_check("a secret shop has a shopkeeper to trade with", stall != null
+			and stall.kind == Shop.Kind.STORE
+			and Shop.in_reach(get_tree(), stall.talk_position()) == stall)
+	var item_set := {}
+	for cell in 16:
+		if CaveRoom.kind_for(cell, 0) == CaveRoom.Kind.CHEST:
+			item_set[CaveRoom.chest_item(cell, 0)] = true
+	_check("the treasure caves of a map hold better swords and shields between them",
+			item_set.has(ItemDB.SWORD_UP) and item_set.has(ItemDB.SHIELD_UP), str(item_set.keys()))
+
+	## The fairy pond heals whoever stands in it.
+	var pond: FairyPond = null
+	for node in get_tree().get_nodes_in_group("fairy_ponds"):
+		pond = node
+	var pid := PlayerRegistry.make_pid(1, 3)
+	PlayerRegistry.add_entry(pid, &"knight")
+	var hero := PlayerCharacter.new()
+	Combatant.setup_body(hero, 0.42, 1.6)
+	add_child(hero)
+	hero.configure(pid, ArchetypeDB.get_archetype(&"knight"))
+	_check("a fairy pond has fairies over it", pond != null and pond._fairies.size() == FairyPond.FAIRIES)
+	if pond != null:
+		hero.global_position = pond.global_position + Vector3(8.0, 0.3, 0.0)
+		hero.take_damage(3, hero.global_position + Vector3.FORWARD, 0.0, 0.0)
+		var hurt := hero.health
+		pond._heal_wait = 0.0
+		pond._physics_process(0.1)
+		_check("standing beside the pond heals nothing", hurt < hero.max_health and hero.health == hurt)
+		hero.global_position = pond.global_position + Vector3(1.0, 0.3, 0.5)
+		_check("the pond knows who is in it", pond.heals(hero))
+		pond._heal_wait = 0.0
+		pond._physics_process(0.1)
+		_check("wading in heals to full", hero.health == hero.max_health,
+				"%d of %d" % [hero.health, hero.max_health])
+		_check("and someone unhurt is left alone", not pond.heals(hero))
+	PlayerRegistry.roster.erase(pid)
+	PlayerRegistry.despawn(pid)
+	hero.queue_free()
+	rooms.queue_free()
+	kept.queue_free()
+
+
+## The seasons' weather: the fall's wind and its whirlwinds, and spring's rain and winter's snow.
+func _test_weather() -> void:
+	## Spring's overcast: a dimmer sun with faint shadows, a grey sky, thicker haze.
+	var day_night := DayNight.new()
+	add_child(day_night)
+	var sky := DayNight.make_sky()
+	day_night.setup(Environment.new(), sky)
+	day_night.time = 0.25
+	day_night._apply(true)
+	var clear_sun := day_night.sun.light_energy
+	_check("the sky knows where the sun is, and has its clouds and stars",
+			(sky.get_shader_parameter("sun_direction") as Vector3).is_equal_approx(DayNight.sun_direction(0.25))
+			and sky.get_shader_parameter("cloud_tex_01") is Texture2D
+			and sky.get_shader_parameter("night_noise_01") is Texture2D)
+	day_night.set_overcast(1.0)
+	_check("under cloud the sun dims, its shadows fade and the sky goes grey",
+			day_night.sun.light_energy < clear_sun * 0.6 and day_night.sun.shadow_opacity < 0.5
+			and is_equal_approx(float(sky.get_shader_parameter("overcast")), 1.0)
+			and day_night.environment.fog_density > DayNight.CLEAR_FOG * 1.5
+			and day_night.sun.sky_mode == DirectionalLight3D.SKY_MODE_LIGHT_ONLY,
+			"sun %.2f -> %.2f" % [clear_sun, day_night.sun.light_energy])
+	day_night.set_overcast(0.0)
+	_check("and clears again", is_equal_approx(day_night.sun.light_energy, clear_sun) and is_equal_approx(day_night.environment.fog_density, DayNight.CLEAR_FOG))
+	day_night.queue_free()
+	var wind := Wind.new()
+	add_child(wind)
+	wind.gusts.clear()
+	wind.vortices.clear()
+	_check("the breeze blows everywhere, gently, and lifts nothing",
+			wind.velocity_at(Vector3(40, 0, 40)).length() > 0.3
+			and wind.velocity_at(Vector3(40, 0, 40)).length() < 1.5
+			and is_zero_approx(wind.velocity_at(Vector3(40, 0, 40)).y))
+	## Two gusts crossing at right angles, on top of each other.
+	for direction: Vector3 in [Vector3(1, 0, 0), Vector3(0, 0, 1)]:
+		wind.gusts.append({"at": Vector3(10, 0, 10), "direction": direction, "speed": 8.0,
+			"drift": Vector3.ZERO, "radius": 6.0, "age": 2.0, "life": 10.0})
+	var gusting := wind.velocity_at(Vector3(10, 0, 10))
+	_check("inside a gust it blows hard, its own way",
+			gusting.length() > 8.0 and gusting.x > 4.0 and gusting.z > 4.0)
+	wind.step(0.3, [Vector3(10, 0, 10)] as Array[Vector3])
+	_check("where two gusts cross at a wide angle, the air starts turning", wind.vortices.size() == 1)
+	if not wind.vortices.is_empty():
+		var vortex := wind.vortices[0]
+		vortex["age"] = float(vortex["life"]) * 0.5
+		vortex["drift"] = Vector3.ZERO
+		wind.gusts.clear()
+		var middle: Vector3 = vortex["at"]
+		var reach: float = vortex["radius"]
+		var spin: float = vortex["spin"]
+		var turning := true
+		for angle in 8:
+			var out := Vector3(cos(angle * TAU / 8.0), 0.0, sin(angle * TAU / 8.0))
+			var blowing := wind.velocity_at(middle + out * reach * 0.8) - wind.breeze() * Wind.BREEZE
+			var around := Vector3(-out.z, 0.0, out.x) * spin
+			turning = turning and blowing.dot(around) > 3.0
+		_check("a whirlwind turns the same way all round, and lifts in its middle", turning
+				and wind.velocity_at(middle + Vector3(0.3, 0, 0)).y > LeafField.GRAVITY / LeafField.WIND_LIFT
+				and wind.velocity_at(middle + Vector3(0.3, Wind.VORTEX_TOP + 1.0, 0), middle.y).y < 0.01)
+		_check("and the places it and the gusts pick leaves up are known",
+				wind.lifting().size() == 1 and float(wind.lifting()[0][2]) > 0.1)
+	wind.free()
+
+	## Rain and snow over a real chunk.
+	var chunk := Chunk.new()
+	add_child(chunk)
+	chunk.build(0, &"plains", _rng(44))
+	var centre := chunk.global_position + Vector3(64, 0, 64)
+	centre.y = chunk.global_position.y + chunk.ground_y(Vector3(64, 0, 64))
+	for kind: int in [Weather.Kind.RAIN, Weather.Kind.SNOW]:
+		var weather := Weather.new()
+		weather.kind = kind as Weather.Kind
+		weather.cycling = false
+		add_child(weather)
+		var column := weather._make_column(centre)
+		var drops: PackedVector3Array = column["drops"]
+		var floors: PackedFloat32Array = column["floors"]
+		var grounded := true
+		for index in 20:
+			grounded = grounded and absf(floors[index] - weather.ground_at(drops[index])) < 0.01 \
+					and floors[index] > Weather.NOWHERE
+		var name := "rain" if kind == Weather.Kind.RAIN else "snow"
+		_check("%s falls round the player, each knowing the ground it will land on" % name,
+				drops.size() == weather.count() and grounded)
+		for step in 60:
+			weather._time += 0.1
+			weather.step(column, centre, 0.1)
+		var landed: int = column["landed"]
+		## Each landing takes the next ring (or lying flake) in turn. (What it is drawn with is
+		## not kept by a headless run's renderer, so the count is all there is to look at.)
+		var shown: int = column["next"]
+		if landed >= (column["landing"] as MultiMeshInstance3D).multimesh.instance_count:
+			shown = (column["landing"] as MultiMeshInstance3D).multimesh.instance_count
+		var expected := (weather.count() / 6) if kind == Weather.Kind.RAIN else 40
+		_check("and lands: %s" % ("a ring and a splash where each drop comes down" if kind == Weather.Kind.RAIN
+				else "flakes left lying where they come down, for a while"),
+				landed > expected and shown > 20, "%d landed, %d showing" % [landed, shown])
+		var inside := true
+		for at in (column["drops"] as PackedVector3Array):
+			inside = inside and absf(at.x - centre.x) < 40.0 and absf(at.z - centre.z) < 40.0
+		weather.step(column, centre + Vector3(30, 0, 0), 0.1)
+		var followed := 0
+		for at in (column["drops"] as PackedVector3Array):
+			if absf(at.x - (centre.x + 30.0)) < 40.0:
+				followed += 1
+		_check("%s keeps to the player, and follows them" % name, inside
+				and followed == (column["drops"] as PackedVector3Array).size())
+		weather.free()
+	_test_snow_wind(chunk, centre)
+	chunk.free()
+
+
+## Winter's snow in its wind: blown along by the breeze, driven by a gust, and thinning out and
+## coming back as its intensity swings.
+func _test_snow_wind(chunk: Chunk, centre: Vector3) -> void:
+	var lightest := 1.0
+	var heaviest := 0.0
+	for step in 300:
+		var now := Weather.intensity_at(step / 300.0)
+		lightest = minf(lightest, now)
+		heaviest = maxf(heaviest, now)
+	_check("the snow swings from a few flakes to a heavy fall and back",
+			is_equal_approx(lightest, Weather.SNOW_LEAST) and heaviest > 0.95
+			and Weather.intensity_at(0.0) < 0.3 and Weather.intensity_at(0.5) > 0.85,
+			"%.2f to %.2f" % [lightest, heaviest])
+	var wind := Wind.new()
+	add_child(wind)
+	wind.heading = 0.0
+	## Looked up many at a time, the wind is the same as looked up one by one.
+	wind.gusts.append({"at": centre + Vector3(3, 0, 0), "direction": Vector3(0.6, 0, 0.8), "speed": 7.0,
+		"drift": Vector3.ZERO, "radius": 6.0, "age": 3.0, "life": 8.0})
+	wind.spawn_vortex(centre + Vector3(-2, 0, 1), -1.0, Vector3.ZERO)
+	wind.vortices[0]["age"] = 2.0
+	wind.force = 1.4
+	var points := PackedVector3Array()
+	var grounds := PackedFloat32Array()
+	for index in 60:
+		points.append(centre + Vector3(randf_range(-9, 9), randf_range(0, 7), randf_range(-9, 9)))
+		grounds.append(centre.y)
+	var sampled := PackedVector3Array()
+	sampled.resize(points.size())
+	wind.sample(points, grounds, sampled, centre, 20.0, 0, 1)
+	var same := true
+	for index in points.size():
+		same = same and sampled[index].is_equal_approx(wind.velocity_at(points[index], grounds[index]))
+	_check("the wind looked up for a crowd of flakes at once is the wind at each", same)
+	wind.gusts.clear()
+	wind.vortices.clear()
+	wind.force = 1.0
+	var weather := Weather.new()
+	weather.kind = Weather.Kind.SNOW
+	weather.wind = wind
+	weather.cycling = false
+	add_child(weather)
+	var column := weather._make_column(centre)
+	var before := (column["drops"] as PackedVector3Array).duplicate()
+	## A gust along +x over the whole column.
+	wind.gusts.append({"at": centre, "direction": Vector3(1, 0, 0), "speed": 8.0,
+		"drift": Vector3.ZERO, "radius": 60.0, "age": 50.0, "life": 100.0})
+	for step in 10:
+		weather._time += 0.1
+		weather.step(column, centre, 0.1)
+	var drops: PackedVector3Array = column["drops"]
+	var pushed := 0.0
+	var counted := 0
+	for index in drops.size():
+		## Those still on their first fall (not started again at the top).
+		if drops[index].y < before[index].y:
+			pushed += drops[index].x - before[index].x
+			counted += 1
+	pushed /= maxf(counted, 1)
+	_check("a gust drives the falling snow along with it, taking it up a little at a time",
+			pushed > 1.5 and pushed < 8.0, "%.2f m along in a second" % pushed)
+	wind.gusts.clear()
+	weather.intensity = Weather.SNOW_LEAST
+	for step in 200:
+		weather._time += 0.1
+		weather.step(column, centre, 0.1)
+	var light := weather.falling_count(column)
+	var many := (column["drops"] as PackedVector3Array).size()
+	_check("as the snow thins, flakes over its intensity rest once they are down",
+			light <= int(ceil(many * Weather.SNOW_LEAST)) + 2, "%d of %d falling" % [light, many])
+	weather.intensity = 1.0
+	weather._time += 0.1
+	weather.step(column, centre, 0.1)
+	_check("and as it thickens they start again at the top",
+			weather.falling_count(column) == many)
+	weather.free()
+	wind.free()
+
+
+## Rubber ducks: put on the river upstream of a player, flowing their way, they float down it
+## without running aground, and go once they have been out of the water a while.
+func _test_ducks() -> void:
+	print("\n--- rubber ducks")
+	var plan := WorldGenerator.plan(4242)
+	var river: Dictionary = plan["river"]
+	var cell: int = river["cells"][2]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(4242) ^ (cell * 2654435761)
+	var world := GameWorld.new()
+	add_child(world)
+	var chunk := Chunk.new()
+	world.add_child(chunk)
+	world.chunks.append(chunk)
+	chunk.build(cell, plan["biomes"][cell], rng, WorldGenerator.context(plan["tiers"], cell, river))
+	var ducks := RiverDucks.new()
+	world.add_child(ducks)
+	## A player standing on the river, at a tile half way down its course through this chunk.
+	var terrain := chunk.terrain
+	var wet: Array[Vector2i] = []
+	for z in terrain.size:
+		for x in terrain.size:
+			if terrain.is_water(x, z) and terrain.flow[z * terrain.size + x].length_squared() > 0.0001:
+				wet.append(Vector2i(x, z))
+	var middle := wet[wet.size() / 2]
+	var watcher := chunk.global_position + Vector3((middle.x + 0.5) * 2.0, 0.0, (middle.y + 0.5) * 2.0)
+	var spot := ducks.find_spot([watcher] as Array[Vector3])
+	var flow_there: Vector3 = Chunk.water_under(get_tree(), spot).get("flow", Vector3.ZERO)
+	var gap := Vector2(watcher.x - spot.x, watcher.z - spot.z)
+	_check("a duck is put on the river upstream of a player, flowing their way",
+			spot != Vector3.INF and gap.length() >= RiverDucks.UPSTREAM.x
+			and gap.length() <= RiverDucks.UPSTREAM.y + 0.01
+			and Vector2(flow_there.x, flow_there.z).dot(gap) > 0.0,
+			"at %s, %.1f m from them" % [spot, gap.length()])
+	var duck := Duck.new()
+	ducks.add_child(duck)
+	duck.launch(spot)
+	var start := duck.global_position
+	var afloat := true
+	var along := 0.0
+	for step in 100:
+		var flow: Vector3 = Chunk.water_under(get_tree(), duck.global_position).get("flow", Vector3.ZERO)
+		var before := duck.global_position
+		duck.float_on(0.1)
+		along += (duck.global_position - before).dot(flow.normalized()) if flow != Vector3.ZERO else 0.0
+		afloat = afloat and not Chunk.water_under(get_tree(), duck.global_position).is_empty()
+	var water: Dictionary = Chunk.water_under(get_tree(), duck.global_position)
+	_check("and floats down it with the current, on the water and never up a bank",
+			afloat and along > 8.0 and absf(duck.global_position.y - float(water.get("surface", -99.0))) < 0.3,
+			"%.1f m downstream in 10 s, %.1f m from where it started" % [along,
+				start.distance_to(duck.global_position)])
+	duck.global_position = chunk.global_position + Vector3(-50, 0, -50)
+	duck.float_on(Duck.ASHORE + 0.1)
+	_check("a duck out of the water does not stay long", duck._ashore > Duck.ASHORE)
+	world.free()
+
+
+## KayKit's scenery: the graveyard and its cemetery, the rocks, bushes and stacks of goods put
+## down after everything else, and the hoards in the caves.
+func _test_decor() -> void:
+	print("\n--- graveyard and decor")
+	## Every model named anywhere is really there: a wrong name is a prop that silently is not.
+	var models: Array[String] = []
+	for set_of: Array in [DecorField.BOULDERS, DecorField.OUTCROPS, DecorField.SPIRES,
+			DecorField.LIFTABLE, DecorField.PEBBLES, DecorField.BUSHES, DecorField.TUFTS]:
+		for color in [1, 5, 7]:
+			models.append_array(KayKit.paths(KayKit.forest.bind(color), set_of))
+	models.append_array(KayKit.paths(KayKit.halloween, DecorField.BONES))
+	for kind: StringName in DecorField.CAMPS:
+		for thing: Array in DecorField.CAMPS[kind]:
+			var model: String = thing[0]
+			models.append(KayKit.halloween(model.trim_prefix("h:")) if model.begins_with("h:")
+					else KayKit.resource(model))
+	for entry: Array in Graveyard.HEADSTONES:
+		models.append(KayKit.halloween(entry[0]))
+	models.append_array(KayKit.paths(KayKit.halloween, Graveyard.OFFERINGS + Graveyard.PATHS + [
+			"fence", "fence_broken", "fence_pillar", "fence_pillar_broken", "arch", "post_lantern",
+			"crypt", "lantern_standing", "coffin", "plaque_candles", "tree_dead_large",
+			"tree_dead_medium", "post_skull", "bench", "bone_C", "ribcage", "scarecrow",
+			"pumpkin_orange", "pumpkin_orange_small", "pumpkin_yellow", "pumpkin_yellow_small",
+			"pumpkin_orange_jackolantern", "pumpkin_yellow_jackolantern"]))
+	for thing: Array in CaveRoom.HOARD:
+		models.append(KayKit.resource(thing[0]))
+	for prop: Dictionary in BiomeLibrary.get_biome(&"graveyard").props:
+		models.append(prop["path"])
+	var absent := ""
+	for path in models:
+		if not ResourceLoader.exists(path) or KayKit.mesh_of(path) == null:
+			absent += " " + path.get_file()
+	_check("every KayKit model the scenery names is there (%d)" % models.size(), absent == "", absent)
+
+	## One graveyard on every map, on the ground, and the lake still gets its two chunks.
+	var wrong := ""
+	var lakes := 0
+	for world_seed in 60:
+		var plan := WorldGenerator.plan(world_seed * 37 + 5)
+		var cells: Array = plan["biomes"]
+		var cell := cells.find(&"graveyard")
+		if cells.count(&"graveyard") != 1 or plan["tiers"][cell] != WorldGenerator.Tier.GROUND:
+			wrong += " seed %d has %d;" % [world_seed * 37 + 5, cells.count(&"graveyard")]
+		lakes += cells.count(&"lake")
+	_check("every map has one graveyard, on the ground (60 seeds)", wrong == "", wrong)
+	_check("and the lake is still two chunks on most of them", lakes >= 60 * 2 * 0.8,
+			"%d lake chunks in 60 maps" % lakes)
+
+	## The cemetery is built in it, with graves, and nothing of it is on a path or a slope.
+	var unbuilt := ""
+	for world_seed in [3, 8, 17, 23, 31, 42]:
+		var plan := WorldGenerator.plan(world_seed)
+		var cell: int = (plan["biomes"] as Array).find(&"graveyard")
+		var chunk := Chunk.new()
+		add_child(chunk)
+		chunk.build(cell, &"graveyard", _rng(world_seed * 100 + cell),
+				WorldGenerator.context(plan["tiers"], cell, plan["river"], plan["entrances"],
+						plan["shape_seed"]))
+		if chunk.graveyard == null or chunk.graveyard.graves.size() < 8:
+			unbuilt += " seed %d (%s);" % [world_seed,
+					"none" if chunk.graveyard == null else "%d graves" % chunk.graveyard.graves.size()]
+		chunk.free()
+	_check("the graveyard has its cemetery, with graves in it (6 seeds)", unbuilt == "", unbuilt)
+
+	## Decor: there, the same every time, and after everything the seed placed.
+	var first := Chunk.new()
+	add_child(first)
+	first.build(5, &"plains", _rng(91))
+	var second := Chunk.new()
+	add_child(second)
+	second.build(5, &"plains", _rng(91))
+	var same := first._props.size() == second._props.size() \
+			and first.decor.counts == second.decor.counts
+	if same:
+		for index in first._props.size():
+			var one := first._props[index]["node"] as Node3D
+			var two := second._props[index]["node"] as Node3D
+			same = same and (one == null) == (two == null) \
+					and (one == null or one.position.is_equal_approx(two.position))
+	_check("a chunk's decor is the same on every build of it", same)
+	var counts := first.decor.counts
+	_check("plains have boulders, rocks to lift, goods and ground cover",
+			counts["big"] >= 1 and counts["lift"] >= 1 and counts["cover"] >= 20, str(counts))
+	var lifted := 0
+	var marked := 0
+	for index in first._props.size():
+		var record := first._props[index]
+		if record.get("decor", false):
+			marked += 1
+		elif first.can_lift(index) and not first.is_crate(index) \
+				and (record["node"] as Node3D).get_parent() == first.decor:
+			lifted += 1
+	_check("its KayKit rocks can be lifted like any other", lifted == counts["lift"],
+			"%d of %d" % [lifted, counts["lift"]])
+	var on_map := 0
+	for mark in first.prop_marks():
+		on_map += 1
+	_check("stacks of goods are not drawn on the map as rocks",
+			on_map == first.prop_marks().size() and (marked == 0 or on_map < first._props.size()))
+	## Without the decor the seeded props are exactly where they were: it is all on the end.
+	var seeded := 0
+	for index in first._props.size():
+		var node := first._props[index]["node"] as Node3D
+		if node != null and node.get_parent() != first.decor:
+			seeded = index
+	var earliest := first._props.size()
+	for index in first._props.size():
+		var node := first._props[index]["node"] as Node3D
+		if node != null and node.get_parent() == first.decor:
+			earliest = mini(earliest, index)
+	_check("decor comes after every prop placed from the seed", earliest > seeded,
+			"first decor %d, last seeded %d" % [earliest, seeded])
+	first.free()
+	second.free()
+
+	var town := Chunk.new()
+	add_child(town)
+	town.build(2, &"town", _rng(12))
+	_check("the Bug Collector is out in town, with goods stood beside the counter",
+			town.shop != null and town.shop.kind == Shop.Kind.COLLECTOR
+			and town.decor.counts["camps"] >= 2, str(town.decor.counts))
+	town.free()
+
+	var room := CaveRoom.make(&"cave_test", CaveRoom.Kind.CHEST, 3, 0)
+	var hoard := room.get_node_or_null("Hoard")
+	_check("a treasure cave has a hoard round its chest",
+			hoard != null and hoard.get_child_count() >= CaveRoom.HOARD.size())
+	room.free()
+
+
+func _test_kit_and_house() -> void:
+	print("\n--- dungeon kit and the house in town")
+	var absent := ""
+	var models := DungeonKit.all_models() + HouseRoom.all_models()
+	for side: Array in [DungeonEntrance.HOUSE_FRONT, DungeonEntrance.HOUSE_BACK, DungeonEntrance.HOUSE_SIDE]:
+		models.append_array(KayKit.paths(KayKit.restaurant, side))
+	for path in models:
+		if not ResourceLoader.exists(path) or KayKit.mesh_of(path) == null:
+			absent += " " + path.get_file()
+	_check("every model the dungeons and the house name is there (%d)" % models.size(), absent == "", absent)
+
+	## Each dungeon: its boxes hidden under the kit's stone, things in its rooms, and none of
+	## them on top of what the layout put there or in a hall's mouth.
+	var bare := ""
+	var crowded := ""
+	var plan := {}
+	for index in Dungeon.IDS.size():
+		var id := Dungeon.IDS[index]
+		var dungeon := (load(Dungeon.scene_path(id)) as PackedScene).instantiate() as Dungeon
+		add_child(dungeon)
+		dungeon.dungeon_id = id
+		dungeon.build(index)
+		var kit := dungeon.get_node_or_null("Kit")
+		var decor := dungeon.get_node_or_null("KitDecor")
+		var shown := 0
+		var pieces := 0
+		for node in dungeon.get_node("Geometry").get_children():
+			if (node as Node3D).visible:
+				shown += 1
+		if kit != null:
+			for batch in kit.get_children():
+				pieces += (batch as MultiMeshInstance3D).multimesh.instance_count
+		var solids := 0
+		if decor != null:
+			for node in decor.get_children():
+				if not node is StaticBody3D:
+					continue
+				solids += 1
+				var at := dungeon.to_local((node as Node3D).global_position)
+				for mark: Vector3 in DungeonKit._marked(dungeon):
+					## Its own box is no mark; the layout's are all further off than this.
+					if Vector2(mark.x, mark.z).distance_to(Vector2(at.x, at.z)) < 1.0:
+						crowded += " %s (%.1f, %.1f);" % [id, at.x, at.z]
+		if kit == null or shown > 0 or pieces < 100 or decor == null or solids < 6:
+			bare += " %s (%d boxes shown, %d pieces, %d things);" % [id, shown, pieces, solids]
+		if index == 0:
+			for node in decor.get_children():
+				plan[String(node.name) + str(plan.size())] = (node as Node3D).position
+			## Built again it is the same: the things on the floor are solid, on every machine.
+			var again := (load(Dungeon.scene_path(id)) as PackedScene).instantiate() as Dungeon
+			add_child(again)
+			again.dungeon_id = id
+			again.build(index)
+			var same := again.get_node("KitDecor").get_child_count() == decor.get_child_count()
+			if same:
+				for child in decor.get_child_count():
+					same = same and (decor.get_child(child) as Node3D).position.is_equal_approx(
+							(again.get_node("KitDecor").get_child(child) as Node3D).position)
+			_check("a dungeon is dressed the same on every build of it", same)
+			again.free()
+		dungeon.free()
+	_check("every dungeon is built of the kit's stone, with things in its rooms", bare == "", bare)
+	_check("and nothing stands on a monster, a chest, a brazier or a door", crowded == "", crowded)
+
+	## The rooms behind the cliff doors too.
+	var plain := ""
+	for kind in CaveRoom.Kind.size():
+		var room := CaveRoom.make(CaveRoom.cave_id(70 + kind, 0), kind as CaveRoom.Kind, 3, 0)
+		add_child(room)
+		room.build(kind)
+		var kit := room.get_node_or_null("Kit")
+		if kit == null or kit.get_child_count() < 3 or (room.get_node("Geometry/Floor") as Node3D).visible:
+			plain += " %s;" % CaveRoom.Kind.keys()[kind]
+		room.free()
+	_check("every room behind a cliff door is built of it as well", plain == "", plain)
+
+	## The house: one in town, facing south, clear of the shop and the well, on every seed.
+	var missing := ""
+	var no_store := ""
+	for world_seed in [3, 8, 17, 23, 31, 42]:
+		var world_plan := WorldGenerator.plan(world_seed)
+		var cell: int = (world_plan["biomes"] as Array).find(&"town")
+		var chunk := Chunk.new()
+		add_child(chunk)
+		chunk.build(cell, &"town", _rng(world_seed * 100 + cell),
+				WorldGenerator.context(world_plan["tiers"], cell, world_plan["river"],
+						world_plan["entrances"], world_plan["shape_seed"]))
+		var house := chunk.house
+		if house == null or not house.revealed or house.kind != DungeonEntrance.Kind.HOUSE \
+				or not is_zero_approx(house.rotation.y) \
+				or (chunk.shop != null and house.position.distance_to(chunk.shop.position) < 10.0) \
+				or (chunk.entrance != null and house.position.distance_to(chunk.entrance.position) < 14.0) \
+				or (house.to_local(house.walk_position()) - house.walk_local).length() > house.walk_radius \
+				or (house.exit_local - house.walk_local).length() < house.walk_radius + 1.0:
+			missing += " seed %d (%s, shop %.0f m, well %.0f m);" % [world_seed,
+					"none" if house == null else "there",
+					-1.0 if house == null or chunk.shop == null else house.position.distance_to(chunk.shop.position),
+					-1.0 if house == null or chunk.entrance == null else house.position.distance_to(chunk.entrance.position)]
+		var store_door := chunk.store
+		if store_door == null or not store_door.revealed or store_door.kind != DungeonEntrance.Kind.STORE \
+				or not is_zero_approx(store_door.rotation.y) \
+				or (house != null and store_door.position.distance_to(house.position) < 14.0) \
+				or (chunk.shop != null and store_door.position.distance_to(chunk.shop.position) < 10.0) \
+				or (chunk.entrance != null and store_door.position.distance_to(chunk.entrance.position) < 14.0) \
+				or store_door.get_node_or_null("Sign") == null:
+			no_store += " seed %d (%s);" % [world_seed, "none" if store_door == null else "there"]
+		chunk.free()
+	_check("the town has a house with a door to walk in at (6 seeds)", missing == "", missing)
+	_check("and a shop, clear of the house, the Bug Collector and the well (6 seeds)",
+			no_store == "", no_store)
+	var wild := Chunk.new()
+	add_child(wild)
+	wild.build(5, &"plains", _rng(91))
+	_check("and nowhere else has one", wild.house == null and wild.store == null)
+	wild.free()
+
+	## The shop's inside: the same room, with the counter across it and the shopkeeper behind.
+	var shop_room := ShopRoom.make(ShopRoom.store_id(2))
+	add_child(shop_room)
+	shop_room.build(41)
+	var keeper_shop := shop_room.get_node("Shop") as Shop
+	var way_in := shop_room.entry_position()
+	_check("the shop's inside is a room of its own, with a shopkeeper across the counter",
+			shop_room.home and shop_room.display_name == "Shop" and shop_room.exit_door() != null
+			and Dungeon.containing(get_tree(), way_in) == shop_room
+			and keeper_shop != null and keeper_shop.kind == Shop.Kind.STORE
+			and Dungeon.containing(get_tree(), keeper_shop.talk_position()) == shop_room
+			and Shop.in_reach(get_tree(), way_in) == null
+			and Shop.in_reach(get_tree(), keeper_shop.talk_position()) == keeper_shop)
+	var unfound := ""
+	for path in ShopRoom.all_models():
+		if not ResourceLoader.exists(path):
+			unfound += " " + path
+	_check("everything in it is a model there is", unfound == "", unfound)
+	shop_room.free()
+
+	## Its inside: a room of its own, lit like a home, furnished, with a way back out.
+	var home := HouseRoom.make(HouseRoom.house_id(2))
+	add_child(home)
+	home.build(40)
+	var entry := home.entry_position()
+	_check("the house's inside is a room of its own, with a way out by the way in",
+			home.home and home.bounds.has_point(entry) and home.exit_door() != null
+			and Dungeon.containing(get_tree(), entry) == home
+			and Dungeon.near_exit(get_tree(), entry) == null
+			and Dungeon.near_exit(get_tree(), home.exit_door().door_position()) == home)
+	var has := {}
+	for thing: Array in HouseRoom.THINGS:
+		for want in ["bed_", "couch", "table_", "chair_"]:
+			if String(thing[0]) == "f" and String(thing[1]).begins_with(want):
+				has[want] = true
+	var walls := 0
+	for node in home.get_node("Shell").get_children():
+		if (node as Node).scene_file_path.contains("Restaurant") or node.get_child_count() > 0:
+			walls += 1
+	_check("it has a bed, a couch, a table and chairs from the furniture kit, inside the restaurant's walls",
+			has.size() == 4 and walls >= 12 and home.get_node("Furniture").get_child_count() >= HouseRoom.THINGS.size(),
+			"%s, %d walls" % [has.keys(), walls])
+	_check("and a chest, and no kit stone over it", home.chests.size() == 1
+			and home.get_node_or_null("Kit") == null and home.monsters.is_empty())
+	var cosy := Dungeon.make_environment(true)
+	var dark := Dungeon.make_environment()
+	_check("it is lit like a house, not like underground", cosy.fog_density < dark.fog_density)
+	home.free()
+
+
+func _test_rooms_and_keys() -> void:
+	print("\n--- rooms, locked doors and keys")
+	var wrong := ""
+	var unlocked := ""
+	for index in Dungeon.IDS.size():
+		var id := Dungeon.IDS[index]
+		var dungeon := (load(Dungeon.scene_path(id)) as PackedScene).instantiate() as Dungeon
+		add_child(dungeon)
+		dungeon.dungeon_id = id
+		dungeon.build(index)
+		var floors := 0
+		for node in dungeon.get_node("Geometry").get_children():
+			if node is CSGBox3D and (node as CSGBox3D).size.y <= DungeonKit.FLOOR_HEIGHT:
+				floors += 1
+		var start := dungeon.area_at(dungeon.entry_position())
+		var reach := dungeon.steps_from(start)
+		## Every room and hall is an area, all of them joined up, each doorway wide enough.
+		var narrow := 0
+		for link in dungeon.links:
+			if float(link["width"]) < 1.5:
+				narrow += 1
+		## And none smaller than the view at its nearest, so that each fills the screen.
+		var small := 0
+		for area in dungeon.areas:
+			if area.size.x < PlayerCamera.ROOM_LEAST.x or area.size.y < PlayerCamera.ROOM_LEAST.y:
+				small += 1
+		if dungeon.areas.size() != floors or reach.size() != floors or narrow > 0 \
+				or dungeon.links.size() < floors - 1 or small > 0:
+			wrong += " %s (%d floors, %d areas, %d reached, %d links, %d narrow, %d small);" % [id,
+					floors, dungeon.areas.size(), reach.size(), dungeon.links.size(), narrow, small]
+		## One door locked on the way to the guardian, its key in a chest on this side of it.
+		var sound := dungeon.doors.size() >= 1 and dungeon.key_chests.size() >= 1 \
+				and dungeon.key_chests.size() <= dungeon.doors.size()
+		if sound:
+			var door := dungeon.doors[0]
+			var shut: Array = []
+			for other in dungeon.doors:
+				shut.append(other.link)
+			var near := dungeon.steps_from(start, shut)
+			var key_chest := dungeon.key_chests[0]
+			sound = not near.has(dungeon.area_at(dungeon.boss.global_position)) \
+					and near.has(dungeon.area_at(key_chest.global_position)) \
+					and key_chest != dungeon.big_chest and key_chest.holds_key \
+					and dungeon.keys_held() == 0 and not door.is_open
+			key_chest.set_open_quietly()
+			sound = sound and dungeon.keys_held() == 1
+			LockedDoor.open_named(get_tree(), PackedStringArray([String(door.name)]))
+			sound = sound and door.is_open and dungeon.keys_held() == 0 \
+					and dungeon.steps_from(start, shut.slice(1)).has(dungeon.area_at(dungeon.boss.global_position)) \
+					and LockedDoor.opened_names(get_tree()).has(String(door.name))
+		if not sound:
+			unlocked += " %s (%d doors, %d key chests);" % [id, dungeon.doors.size(), dungeon.key_chests.size()]
+		if index == 0:
+			var spot := dungeon.entry_position()
+			var inside := dungeon.area_at(spot)
+			var edge := dungeon.areas[inside]
+			## Just over the line into the next area still counts as this one; well over does not.
+			var over := dungeon.to_global(Vector3(edge.get_center().x, 0, edge.position.y - 0.4))
+			var beyond := dungeon.to_global(Vector3(edge.get_center().x, 0, edge.position.y - 1.5))
+			_check("someone in a doorway stays in the room they came from until they are through",
+					dungeon.area_at(over, inside) == inside and dungeon.area_at(beyond, inside) != inside
+					and dungeon.area_at(over) != inside)
+		dungeon.free()
+	_check("every dungeon is rooms and halls joined by doorways", wrong == "", wrong)
+	_check("each has its guardian behind a locked door, and a key to find for it", unlocked == "", unlocked)
+
+	var room := CaveRoom.make(CaveRoom.cave_id(60, 0), CaveRoom.Kind.MONSTERS, 3, 0)
+	add_child(room)
+	room.build(3)
+	_check("a room behind a cliff door is one area, with nothing locked",
+			room.areas.size() == 1 and room.links.is_empty() and room.doors.is_empty()
+			and room.area_at(room.entry_position()) == 0)
+	room.free()
+
+
+## The effects packs (Vfx): what each effect is made of once the game has trimmed it.
+func _test_effects() -> void:
+	print("\n--- effects")
+	var small := Vfx.flame(Torch.FLAME_SIZE)
+	var large := Vfx.flame(FirePatch.FLAME_SIZE)
+	var small_particles := small.get_node("Particles") as CPUParticles3D
+	var large_particles := large.get_node("Particles") as CPUParticles3D
+	_check("a flame has its particles and core but no light or sound of its own",
+			small_particles != null and small.get_node_or_null("Core") != null
+			and small.get_node_or_null("OmniLight3D") == null
+			and small.get_node_or_null("AudioStreamPlayer3D") == null)
+	_check("a smaller flame has smaller pictures and lower licks",
+			(small_particles.mesh as QuadMesh).size.x < (large_particles.mesh as QuadMesh).size.x
+			and small_particles.lifetime < large_particles.lifetime
+			and small_particles.gravity.y * small_particles.lifetime ** 2
+					< large_particles.gravity.y * large_particles.lifetime ** 2)
+	_check("its licks fade in and out over their lives, as the pack's did",
+			small_particles.color_ramp != null and small_particles.color_ramp.sample(0.0).a < 0.1
+			and small_particles.color_ramp.sample(0.3).a > 0.9
+			and small_particles.color_ramp.sample(1.0).a < 0.1)
+	_check("flames of one size share their materials",
+			Vfx.flame(Torch.FLAME_SIZE).get_node("Particles").material_override
+					== small_particles.material_override)
+	Vfx.quench(small)
+	_check("a quenched flame stops catching and its core goes out",
+			not small_particles.emitting and not (small.get_node("Core") as Node3D).visible)
+	small.free()
+	large.free()
+
+	var torch := Torch.new()
+	add_child(torch)
+	var flame := (torch.find_child("Particles", true, false) as Node).get_parent()
+	torch.set_near(true)
+	var by_day := (flame as Node3D).visible or torch.is_licking()
+	torch.set_lit(true)
+	var near_by_night := torch.is_licking()
+	torch.set_near(false)
+	_check("a torch burns only at night, with licks of flame only near a player",
+			not by_day and near_by_night and (flame as Node3D).visible and not torch.is_licking()
+			and (flame.get_node("Core") as Node3D).visible)
+	torch.free()
+
+	var patch := FirePatch.new()
+	add_child(patch)
+	patch.ignite(Vector3(0.0, -500.0, 0.0), 2.0)
+	var flames := patch.find_children("*", "CPUParticles3D", true, false).size()
+	_check("a patch of fire has a flame in the middle and a ring round it",
+			flames == maxi(3, roundi(2.0 * FirePatch.FLAMES_PER_METRE)) + 1,
+			"%d flames" % flames)
+	patch._process(FirePatch.LIFETIME - FirePatch.DYING + 0.01)
+	var still := 0
+	for part in patch.find_children("*", "CPUParticles3D", true, false):
+		if (part as CPUParticles3D).emitting:
+			still += 1
+	_check("a patch's flames die down before it goes out", still == 0, "%d still catching" % still)
+	patch.free()
+
+	var stream := FlameStream.new()
+	add_child(stream)
+	stream.pour(func() -> Vector3: return Vector3(0.0, -490.0, 0.0), Vector3(6.0, -500.0, 0.0))
+	var thrown := stream.find_children("*", "CPUParticles3D", true, false)
+	var settings := thrown[0] as CPUParticles3D if thrown.size() == 1 else null
+	_check("a dragon's breath is one stream thrown down at the ground",
+			settings != null and settings.gravity == Vector3.ZERO and settings.direction.x > 0.4
+			and settings.direction.y < -0.7)
+	stream.free()
+
+	var holder := Node3D.new()
+	add_child(holder)
+	var blast := Vfx.explosion(holder, Vector3(0.0, -500.0, 0.0), Bomb.RADIUS)
+	var bursting := 0
+	for part in blast.get_children():
+		if part is CPUParticles3D and (part as CPUParticles3D).emitting:
+			bursting += 1
+	_check("an explosion is set off once, as wide as the bomb's blast, with no trails",
+			bool(blast.get("one_shot")) and bursting >= 5
+			and is_equal_approx(blast.scale.x, Bomb.RADIUS / Vfx.EXPLOSION_REACH)
+			and blast.get_node_or_null("Shrapnel") == null and blast.get_node_or_null("BitsTrail") == null
+			and blast.find_children("*", "GPUParticles3D", true, false).is_empty())
+	holder.free()
+
+	var one := Vfx.area([Color.RED, Color.GREEN, Color.BLUE] as Array[Color], 1.0)
+	var two := Vfx.area([Color.WHITE, Color.WHITE, Color.WHITE] as Array[Color], 1.0)
+	var mine := (one.get_node("Ground") as MeshInstance3D).material_override as ShaderMaterial
+	_check("each ring of magic has its own colours",
+			mine != (two.get_node("Ground") as MeshInstance3D).material_override
+			and mine.get_shader_parameter("secondary_color") == Color.GREEN)
+	one.free()
+	two.free()
+
+	var bolt := Vfx.bolt()
+	var orb := bolt.get_child(0) as Node3D
+	_check("a magic bolt flies the way projectiles do (-Z)",
+			(orb.transform.basis * Vector3.RIGHT).z < -0.9)
+	bolt.free()
+

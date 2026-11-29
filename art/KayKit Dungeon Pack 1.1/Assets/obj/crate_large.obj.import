@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://c7r5if2k1kquc"
+path="res://.godot/imported/crate_large.obj-0e3521dc484111eafec68d43093f4a2f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/crate_large.obj-0e3521dc484111eafec68d43093f4a2f.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/crate_large.obj"
+dest_files=["res://.godot/imported/crate_large.obj-0e3521dc484111eafec68d43093f4a2f.mesh", "res://.godot/imported/crate_large.obj-0e3521dc484111eafec68d43093f4a2f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

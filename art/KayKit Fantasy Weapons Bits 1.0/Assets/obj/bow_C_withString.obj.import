@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bkn2x15m874xj"
+path="res://.godot/imported/bow_C_withString.obj-b745e35636e92c59f5d6a783049045ba.mesh"
+
+[deps]
+
+files=["res://.godot/imported/bow_C_withString.obj-b745e35636e92c59f5d6a783049045ba.mesh"]
+
+source_file="res://art/KayKit Fantasy Weapons Bits 1.0/Assets/obj/bow_C_withString.obj"
+dest_files=["res://.godot/imported/bow_C_withString.obj-b745e35636e92c59f5d6a783049045ba.mesh", "res://.godot/imported/bow_C_withString.obj-b745e35636e92c59f5d6a783049045ba.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

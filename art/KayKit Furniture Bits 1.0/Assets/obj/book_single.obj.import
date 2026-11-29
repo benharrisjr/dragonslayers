@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://c8miy0fr5syek"
+path="res://.godot/imported/book_single.obj-c31d4078b885ba6cacc1e039210f566b.mesh"
+
+[deps]
+
+files=["res://.godot/imported/book_single.obj-c31d4078b885ba6cacc1e039210f566b.mesh"]
+
+source_file="res://art/KayKit Furniture Bits 1.0/Assets/obj/book_single.obj"
+dest_files=["res://.godot/imported/book_single.obj-c31d4078b885ba6cacc1e039210f566b.mesh", "res://.godot/imported/book_single.obj-c31d4078b885ba6cacc1e039210f566b.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

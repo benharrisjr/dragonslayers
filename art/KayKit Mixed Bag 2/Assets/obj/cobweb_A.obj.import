@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b2yipjxlwq0ba"
+path="res://.godot/imported/cobweb_A.obj-17d93ab5ca6a6fc8cf40f9d2c1443f72.mesh"
+
+[deps]
+
+files=["res://.godot/imported/cobweb_A.obj-17d93ab5ca6a6fc8cf40f9d2c1443f72.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 2/Assets/obj/cobweb_A.obj"
+dest_files=["res://.godot/imported/cobweb_A.obj-17d93ab5ca6a6fc8cf40f9d2c1443f72.mesh", "res://.godot/imported/cobweb_A.obj-17d93ab5ca6a6fc8cf40f9d2c1443f72.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

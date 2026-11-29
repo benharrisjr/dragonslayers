@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://blww6xx8soew2"
+path="res://.godot/imported/card_spades_two.obj-9cec77fafb5c73c55c4c12c6690f3659.mesh"
+
+[deps]
+
+files=["res://.godot/imported/card_spades_two.obj-9cec77fafb5c73c55c4c12c6690f3659.mesh"]
+
+source_file="res://art/KayKit Board Game Bits 1.0/Assets/obj/card_spades_two.obj"
+dest_files=["res://.godot/imported/card_spades_two.obj-9cec77fafb5c73c55c4c12c6690f3659.mesh", "res://.godot/imported/card_spades_two.obj-9cec77fafb5c73c55c4c12c6690f3659.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

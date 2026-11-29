@@ -196,6 +196,12 @@ func can_hit(other: Combatant) -> bool:
 			or (faction == Faction.PLAYER and other.faction == Faction.PLAYER)
 
 
+## Points added to every hit this one lands, over what the attack itself does: a Barbarian
+## who has just drunk from the mug.
+func damage_bonus() -> int:
+	return 0
+
+
 ## Host-side entry point for every hit in the game.
 func take_damage(amount: int, from_position: Vector3, knockback: float,
 		knockback_lift: float) -> void:

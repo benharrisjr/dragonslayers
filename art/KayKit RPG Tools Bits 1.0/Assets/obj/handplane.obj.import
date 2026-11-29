@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://ceetqrpkf0hve"
+path="res://.godot/imported/handplane.obj-66f9caad5dde745967152c3e51c6db1e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/handplane.obj-66f9caad5dde745967152c3e51c6db1e.mesh"]
+
+source_file="res://art/KayKit RPG Tools Bits 1.0/Assets/obj/handplane.obj"
+dest_files=["res://.godot/imported/handplane.obj-66f9caad5dde745967152c3e51c6db1e.mesh", "res://.godot/imported/handplane.obj-66f9caad5dde745967152c3e51c6db1e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -86,14 +86,16 @@ func _process(delta: float) -> void:
 
 
 func _impact(first: Combatant) -> void:
+	var damage := ability.damage + (shooter.damage_bonus() if is_instance_valid(shooter) \
+			and ability.damage > 0 else 0)
 	if ability.radius > 0.0 and ability.shape == AbilityData.Shape.PROJECTILE:
 		## Explosive shots (the Wizard's fireball) catch everything nearby, which is what makes
 		## herding a pack towards a ledge worthwhile.
 		for target in CombatResolver.radius_targets(get_tree(), shooter, global_position, ability.radius):
-			target.take_damage(ability.damage, global_position, ability.knockback,
+			target.take_damage(damage, global_position, ability.knockback,
 					ability.knockback_lift)
 	else:
-		first.take_damage(ability.damage, global_position, ability.knockback,
+		first.take_damage(damage, global_position, ability.knockback,
 				ability.knockback_lift)
 	_finish()
 
@@ -104,23 +106,45 @@ func _finish() -> void:
 
 
 func _build_visual(color: Color) -> void:
-	match ability.id if ability != null else &"":
+	match AbilityDB.base_id(ability.id) if ability != null else &"":
 		&"bow_shot", &"arrow_flurry":
-			_build_arrow()
+			## A crossbow (shouldered: the two-handed clips) looses bolts.
+			_build_arrow(ability.animation.begins_with("ranged/Ranged_2H"))
 		&"knife_flurry":
-			_build_knife()
+			## Let go from the hand crossbow, the flurry is bolts.
+			if ability.animation.begins_with("ranged/"):
+				_build_arrow(true)
+			else:
+				_build_knife()
 		&"magic_bolt":
 			_build_orb(color)
 		_:
 			_add_box(Vector3(0.16, 0.16, 0.7), Vector3.ZERO, color, true)
 
 
-## A shaft with a pale head and fletching. -Z is forward: launch() points it with look_at.
-func _build_arrow() -> void:
-	_add_box(Vector3(0.05, 0.05, 0.9), Vector3.ZERO, Color(0.55, 0.38, 0.22), false)
-	_add_box(Vector3(0.1, 0.1, 0.16), Vector3(0, 0, -0.5), Color(0.85, 0.87, 0.92), false)
-	_add_box(Vector3(0.16, 0.02, 0.18), Vector3(0, 0, 0.4), Color(0.9, 0.9, 0.85), false)
-	_add_box(Vector3(0.02, 0.16, 0.18), Vector3(0, 0, 0.4), Color(0.9, 0.9, 0.85), false)
+## The adventurers kit's arrow, or its shorter crossbow bolt. Both are modelled with the head
+## at +Z, and -Z is forward here (launch() points it with look_at), so they are turned round.
+const ARROW_MODEL := "arrow_bow.gltf"
+const BOLT_MODEL := "arrow_crossbow.gltf"
+## Drawn a little over life size: at a metre and a quarter the arrow is easy to lose in flight.
+const ARROW_SCALE := 1.25
+const BOLT_SCALE := 1.6
+
+
+func _build_arrow(bolt: bool = false) -> void:
+	var packed := load(ItemDB.ASSET_ROOT + (BOLT_MODEL if bolt else ARROW_MODEL)) as PackedScene
+	if packed == null:
+		## A shaft with a pale head and fletching, if the kit is not there.
+		_add_box(Vector3(0.05, 0.05, 0.9), Vector3.ZERO, Color(0.55, 0.38, 0.22), false)
+		_add_box(Vector3(0.1, 0.1, 0.16), Vector3(0, 0, -0.5), Color(0.85, 0.87, 0.92), false)
+		return
+	var model := packed.instantiate() as Node3D
+	model.name = "Arrow"
+	model.rotation.y = PI
+	model.scale = Vector3.ONE * (BOLT_SCALE if bolt else ARROW_SCALE)
+	add_child(model)
+	for mesh in Culling.meshes_under(model):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## A thrown knife: a pale blade, a dark grip and a small guard. -Z is forward.
@@ -130,26 +154,10 @@ func _build_knife() -> void:
 	_add_box(Vector3(0.05, 0.05, 0.16), Vector3(0, 0, 0.18), Color(0.3, 0.2, 0.15), false)
 
 
-## A bright core in a softer glow, with a light so it brightens what it flies past.
-func _build_orb(color: Color) -> void:
-	var core := SphereMesh.new()
-	core.radius = 0.16
-	core.height = 0.32
-	core.material = _glow(Color(0.92, 0.94, 1.0), 1.0, 3.0)
-	var glow := SphereMesh.new()
-	glow.radius = 0.32
-	glow.height = 0.64
-	glow.material = _glow(color, 0.45, 2.0)
-	for mesh: Mesh in [core, glow]:
-		var instance := MeshInstance3D.new()
-		instance.mesh = mesh
-		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(instance)
-	var light := OmniLight3D.new()
-	light.light_color = color
-	light.light_energy = 1.6
-	light.omni_range = 3.5
-	add_child(light)
+## The magic projectiles pack's blue orb and its streaming tail (Vfx.bolt), with a light so it
+## brightens what it flies past. The bolt's colour is the pack's own blue, near enough the spell's.
+func _build_orb(_color: Color) -> void:
+	add_child(Vfx.bolt())
 
 
 func _add_box(box_size: Vector3, offset: Vector3, color: Color, glowing: bool) -> void:

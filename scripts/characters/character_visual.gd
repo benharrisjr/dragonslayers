@@ -29,6 +29,11 @@ var _action_clip: String = ""
 var _loop_clip: String = ""
 var _loop_speed: float = 1.0
 var _attachments: Dictionary = {}
+## Bone name -> the model file hanging off it.
+var _held: Dictionary = {}
+## The bow, if one is held, and whether it is turned for shooting or for carrying.
+var _bow: Node3D
+var _bow_aimed: bool = true
 
 
 ## `model_path` is a character .glb; `weapon_paths` maps a bone name (handslot.l / handslot.r)
@@ -163,9 +168,73 @@ func attachment(bone: String) -> Node3D:
 	return _attachments.get(bone)
 
 
+## The model file hanging off `bone`, or "" for an empty hand.
+func held_path(bone: String) -> String:
+	return _held.get(bone, "")
+
+
+## Swaps what hangs off `bone` for another model, or for nothing (""): a better sword, a second
+## dagger. A hand slot carries it through every clip as it did the old one; on any other bone
+## `offset` says where it sits.
+func set_held(bone: String, model_path: String, offset: Transform3D = Transform3D.IDENTITY) -> void:
+	if skeleton == null or held_path(bone) == model_path:
+		return
+	if model_path != "" and not ResourceLoader.exists(model_path):
+		return
+	var old: Node3D = _attachments.get(bone)
+	if old != null:
+		var holder := old.get_parent()
+		holder.get_parent().remove_child(holder)
+		holder.queue_free()
+		_attachments.erase(bone)
+		_held.erase(bone)
+	if model_path != "":
+		_attach_to_bone(bone, model_path)
+		if _attachments.has(bone):
+			var weapon: Node3D = _attachments[bone]
+			## Off the hands a model is placed as it was made, not as a hand would hold it.
+			if offset != Transform3D.IDENTITY:
+				weapon.transform = offset
+
+
+## Everything in the hands at once: bone -> model path. A bone not in `held` is emptied.
+func set_arms(held: Dictionary, offsets: Dictionary = {}) -> void:
+	for bone: String in _held.keys():
+		if not held.has(bone):
+			set_held(bone, "")
+	for bone: String in held:
+		set_held(bone, held[bone], offsets.get(bone, Transform3D.IDENTITY))
+
+
+## Shows or hides a piece of the character's own model by name: the Archer's quiver.
+func set_part_shown(part: String, shown: bool) -> void:
+	var node := _model_root.find_child(part, true, false) as Node3D if _model_root != null else null
+	if node != null:
+		node.visible = shown
+
+
+## A bow is held upright to shoot, which the shooting clips turn the hand for. In every other
+## clip the hand hangs as it would holding a sword, and the bow would lie across the body, so
+## it is turned in the grip to point ahead instead.
+const BOW_CARRY := Vector3(90.0, 0.0, 0.0)
+
+
+func _settle_bow(clip: String) -> void:
+	if _bow == null or not is_instance_valid(_bow):
+		return
+	var aimed := clip.begins_with("ranged/")
+	if aimed == _bow_aimed:
+		return
+	_bow_aimed = aimed
+	_bow.basis = Basis(Vector3.UP, PI)
+	if not aimed:
+		_bow.basis = _bow.basis * Basis.from_euler(BOW_CARRY * (PI / 180.0))
+
+
 func _play(clip: String, speed: float, looping: bool) -> void:
 	if animation_player == null or not RigAnimations.has_clip(clip):
 		return
+	_settle_bow(clip)
 	animation_player.play(clip, BLEND_TIME, speed)
 	var anim := animation_player.get_animation(clip)
 	if anim != null:
@@ -198,8 +267,18 @@ func _attach_to_bone(bone_name: String, model_path: String) -> void:
 	## so held as it comes it points back at the archer. Half a turn about its grip fixes it.
 	if model_path.get_file().begins_with("bow"):
 		weapon.rotate_y(PI)
+		_bow = weapon
+		_bow_aimed = true
+	## The crossbows are modelled pointing along the slot's side. The shooting clips level the
+	## hand slot's x axis at the target, so a quarter turn points the bolt where the arm aims.
+	elif model_path.get_file().begins_with("crossbow"):
+		weapon.rotate_y(PI * 0.5)
 	attachment.add_child(weapon)
 	_attachments[bone_name] = weapon
+	_held[bone_name] = model_path
+	if weapon == _bow:
+		_bow_aimed = true
+		_settle_bow(animation_player.current_animation if animation_player != null else "")
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:

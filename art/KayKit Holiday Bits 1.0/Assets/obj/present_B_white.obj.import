@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bprh5mr7ee8mn"
+path="res://.godot/imported/present_B_white.obj-1daa46cc43837d6cd5d525cb88391b58.mesh"
+
+[deps]
+
+files=["res://.godot/imported/present_B_white.obj-1daa46cc43837d6cd5d525cb88391b58.mesh"]
+
+source_file="res://art/KayKit Holiday Bits 1.0/Assets/obj/present_B_white.obj"
+dest_files=["res://.godot/imported/present_B_white.obj-1daa46cc43837d6cd5d525cb88391b58.mesh", "res://.godot/imported/present_B_white.obj-1daa46cc43837d6cd5d525cb88391b58.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

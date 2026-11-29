@@ -17,6 +17,8 @@ const COLLIDER_ROOT := 6.0
 ## what it was: the world read as littered, and open ground is what makes the ramps, mesas and
 ## shoreline legible from a distance.
 const PROP_ATTEMPTS := 0.7
+## The share of trees that are kept.
+const TREE_SHARE := 0.8
 ## Tiles round a spawn point kept clear of the river.
 const SPAWN_DRY := 4
 
@@ -42,10 +44,15 @@ var _props: Array[Dictionary] = []
 
 ## The bugs flying about this chunk, if it has any.
 var bugs: BugSwarm
-## The town's shop; null everywhere else.
+## The Bug Collector's counter, out in the middle of town (Shop.Kind.COLLECTOR); null everywhere
+## else.
 var shop: Shop
+## The shop in town, a building whose door leads to the shopkeeper's (ShopRoom); null elsewhere.
+var store: DungeonEntrance
 ## The way into a dungeon, in the chunks that have one.
 var entrance: DungeonEntrance
+## Doors in this chunk's cliffs, each to a small room of its own (CaveRoom).
+var caves: Array[DungeonEntrance] = []
 ## The ledged cliff tops, as ChunkMesher.build lists them.
 var ledges: Array = []
 ## On the mountain: each dungeon's shrine, bottom terrace first (MountainShrine).
@@ -54,6 +61,16 @@ var shrines: Array[MountainShrine] = []
 var ground_cover: GrassField
 ## The fall's leaf piles and litter, on grassland; null otherwise.
 var leaves: LeafField
+## The broadleaf trees standing in the chunk, each [chunk-local position, height in metres]:
+## in the fall each has a ring of its own fallen leaves round it (LeafField).
+var broadleaves: Array[Array] = []
+## The fenced cemetery, in the graveyard; null everywhere else, or where there was no room.
+var graveyard: Graveyard
+## Rocks, bushes and stacks of goods put down after everything else (DecorField).
+var decor: DecorField
+## The house in town, whose door leads to its inside (HouseRoom); null elsewhere.
+var house: DungeonEntrance
+var _far_ground: MeshInstance3D
 
 ## Scenery a lantern's fire burns away, matched on the start of the model's file name.
 const FLAMMABLE: Array[String] = [
@@ -63,7 +80,33 @@ const FLAMMABLE: Array[String] = [
 
 
 ## `ctx` is WorldGenerator.context() for this cell: its ground level and its neighbours'.
+## ChunkMesher.gather's lists, between the terrain being worked out and being made.
+var _terrain_parts: Array = []
+## Where the chunk stands on the map (x, z), read once on the main thread for gather_terrain.
+var _origin := Vector2.ZERO
+## The ledges' paths, and the arrays of the ledge, bullnose and skirt meshes (empty where there
+## is none), between gather_terrain and _build_terrain.
+var _ledge_paths: Array = []
+var _edge_arrays: Array = [[], [], []]
+## Every monster placed here, as [name, where, MonsterData]: enough to place them again.
+var _monster_spawns: Array = []
+## The terrain mesh's arrays (ChunkMesher.commit_arrays), between being worked out and made.
+var _terrain_arrays: Array = []
+
+
+## The whole chunk, start to finish. GameWorld.build goes through the same five steps itself, so
+## that every chunk's working out (gather_terrain, commit_terrain) can be done at once on other
+## threads, and frames can be drawn between the rest.
 func build(chunk_index: int, biome_id: StringName, rng: RandomNumberGenerator,
+		ctx: Dictionary = {}) -> void:
+	prepare(chunk_index, biome_id, rng, ctx)
+	gather_terrain()
+	place(ctx)
+	commit_terrain()
+	finish()
+
+
+func prepare(chunk_index: int, biome_id: StringName, rng: RandomNumberGenerator,
 		ctx: Dictionary = {}) -> void:
 	index = chunk_index
 	biome = BiomeLibrary.get_biome(biome_id)
@@ -71,19 +114,56 @@ func build(chunk_index: int, biome_id: StringName, rng: RandomNumberGenerator,
 	name = "Chunk_%02d_%s" % [index, biome_id]
 	add_to_group("chunks")
 	position = WorldGenerator.chunk_origin(index)
+	_origin = Vector2(position.x, position.z)
 
 	## Worked out already where the whole map is being built, so the paths could be laid over it.
 	terrain = ctx["terrain"] if ctx.has("terrain") else WorldGenerator.heightmap(biome, _rng, ctx)
 	heights = terrain.heights
+
+
+## Lists the terrain's ground and walls. Touches nothing but this chunk's own numbers, so it is
+## safe off the main thread.
+func gather_terrain() -> void:
+	ledges.clear()
+	## Listed now, in its place among everything drawn from the seed, but not made into a mesh
+	## until the cave doors have been cut into its cliffs (commit_terrain).
+	_terrain_parts = ChunkMesher.gather(terrain, biome, _rng, ledges)
+	## The meshes along the cliff tops and down the chunk's edges, worked out here too; they are
+	## made, and put in the scene, on the main thread (_build_terrain).
+	_ledge_paths = ChunkMesher.ledge_paths(ledges) if not ledges.is_empty() else []
+	_edge_arrays = [
+		ChunkMesher.ledge_arrays(_ledge_paths, biome),
+		ChunkMesher.bullnose_arrays(
+				ChunkMesher.ledge_paths(ChunkMesher.edge_segments(_terrain_parts[1], ledges), false),
+				_origin, WorldGenerator.CHUNK_TILES * ChunkMesher.TILE_SIZE, terrain.paint),
+		ChunkMesher.skirt_arrays(terrain, biome),
+	]
+
+
+## Everything that stands on the ground or is cut into it. Main thread only. With a `pacer` it
+## lets frames be drawn between its steps.
+func place(ctx: Dictionary = {}, pacer: BuildPacer = null) -> void:
 	_build_terrain()
+	LoadTimer.mark("chunks: ledges, skirts")
+	if pacer != null:
+		await pacer.breathe()
 	RiverBuilder.build(self)
 	if biome.id == &"beach":
 		_build_sea()
 	elif biome.water_level >= 0:
 		_build_lake()
 	_place_torches(ctx.get("torches", []))
-	_scatter_props()
+	LoadTimer.mark("chunks: water, torches")
+	if pacer != null:
+		await pacer.breathe()
+	await _scatter_props(pacer)
+	LoadTimer.mark("chunks: props")
+	if pacer != null:
+		await pacer.breathe()
 	_spawn_monsters()
+	LoadTimer.mark("chunks: monsters")
+	if pacer != null:
+		await pacer.breathe()
 	_spawn_chests()
 	## Last, so that adding them moved nothing that was already being placed from the seed.
 	if biome.id == &"town":
@@ -97,7 +177,30 @@ func build(chunk_index: int, biome_id: StringName, rng: RandomNumberGenerator,
 		entrance = DungeonEntrance.place(self, entrance_id)
 	if biome.id == &"mountain":
 		_place_shrines(int(ctx.get("ascent_side", -1)))
+	caves = DungeonEntrance.place_caves(self)
+	if biome.id == &"town":
+		house = DungeonEntrance.place_house(self)
+		store = DungeonEntrance.place_house(self, true)
+	## Both from generators of their own, after everything the seed places.
+	if biome.id == &"graveyard":
+		graveyard = Graveyard.place(self)
+	decor = DecorField.grow(self)
+	LoadTimer.mark("chunks: chests, entrances")
+
+
+## The terrain's mesh worked out, now that anything cut into it has been. Safe off the main
+## thread, like gather_terrain.
+func commit_terrain() -> void:
+	_terrain_arrays = ChunkMesher.commit_arrays(_terrain_parts, terrain.paint)
+	_terrain_parts = []
+
+
+## The ground itself and what grows on it. Main thread only.
+func finish() -> void:
+	_finish_terrain()
+	LoadTimer.mark("chunks: mesh, collider")
 	_grow_ground_cover()
+	LoadTimer.mark("chunks: ground cover")
 
 
 ## Lanes either side of the middle of the ascent face to try for each shrine, nearest first:
@@ -196,11 +299,21 @@ func _dry_around(x: int, z: int, reach: int) -> bool:
 
 
 ## Shows or hides everything in the chunk but its skeletons, which can walk out of it. Drawing
-## only: nothing stops running.
+## only: nothing stops running. Hidden, its still water stays and a rough stand-in shows in place of
+## its ground, or it would be a hole in the sea from anywhere high up.
 func set_drawn(on: bool) -> void:
 	for child in get_children():
-		if child is Node3D and child.name != "Monsters":
+		if child is Node3D and child.name != "Monsters" and child.name != "Water":
 			(child as Node3D).visible = on
+	if not on and _far_ground == null:
+		_far_ground = MeshInstance3D.new()
+		_far_ground.name = "FarGround"
+		_far_ground.mesh = ChunkMesher.build_far_ground(terrain, biome)
+		_far_ground.material_override = ChunkMesher.make_material()
+		_far_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_far_ground)
+	if _far_ground != null:
+		_far_ground.visible = not on
 
 
 ## The river under a world position, if there is any: {"surface" (the water's height), "bank" (the
@@ -302,27 +415,31 @@ func ground_y(local: Vector3) -> float:
 			* ChunkMesher.STEP_HEIGHT
 
 
+## Whether a chunk-local point is on dry, flat ground level with `height`: where a leaf that
+## fell from a tree standing at that height can lie.
+func is_level_ground(local: Vector3, height: float) -> bool:
+	var x := int(floor(local.x / ChunkMesher.TILE_SIZE))
+	var z := int(floor(local.z / ChunkMesher.TILE_SIZE))
+	if not terrain.in_bounds(x, z) or terrain.is_hole(x, z) or terrain.is_water(x, z):
+		return false
+	var at := z * WorldGenerator.CHUNK_TILES + x
+	if terrain.slopes[at] != TerrainData.Slope.FLAT or terrain.level(x, z) < terrain.base_level:
+		return false
+	return absf(ground_y(local) - height) < 0.05
+
+
 ## Chunk-local position of a tile's centre, on its surface.
 func tile_surface(x: int, z: int) -> Vector3:
 	return _tile_centre(x, z)
 
 
 func _build_terrain() -> void:
-	ledges.clear()
-	var mesh := ChunkMesher.build(terrain, biome, _rng, ledges)
-	var instance := MeshInstance3D.new()
-	instance.name = "Terrain"
-	instance.mesh = mesh
-	instance.material_override = ChunkMesher.make_material()
-	add_child(instance)
-
 	## Ledged cliff tops: a stone lip to see, and an invisible wall over it that only bodies
 	## collide with, so nobody walks, jumps or is knocked off there.
 	if not ledges.is_empty():
-		var paths := ChunkMesher.ledge_paths(ledges)
 		var lips := MeshInstance3D.new()
 		lips.name = "Ledges"
-		lips.mesh = ChunkMesher.build_ledges(paths, biome)
+		lips.mesh = ChunkMesher.mesh_or_null(_edge_arrays[0])
 		lips.material_override = ChunkMesher.make_material()
 		add_child(lips)
 		var guard := StaticBody3D.new()
@@ -330,13 +447,23 @@ func _build_terrain() -> void:
 		guard.collision_layer = Combatant.LAYER_LEDGE
 		guard.collision_mask = 0
 		var guard_shape := CollisionShape3D.new()
-		guard_shape.shape = ChunkMesher.ledge_shape(paths)
+		guard_shape.shape = ChunkMesher.ledge_shape(_ledge_paths)
 		guard.add_child(guard_shape)
 		add_child(guard)
 
+	## Every other cliff top is rounded over: a bullnose along its edge, to look at only.
+	var noses := ChunkMesher.mesh_or_null(_edge_arrays[1])
+	if noses != null:
+		var nose := MeshInstance3D.new()
+		nose.name = "Bullnose"
+		nose.mesh = noses
+		nose.material_override = ChunkMesher.make_material()
+		nose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(nose)
+
 	## Where the mountain spills over the border, a cliff down the chunk's edge for when the next
 	## chunk is too far away to be drawn. No collider: it is under the next chunk's ground.
-	var skirts := ChunkMesher.build_skirts(terrain, biome)
+	var skirts := ChunkMesher.mesh_or_null(_edge_arrays[2])
 	if skirts != null:
 		var skirt := MeshInstance3D.new()
 		skirt.name = "Skirt"
@@ -344,11 +471,45 @@ func _build_terrain() -> void:
 		skirt.material_override = ChunkMesher.make_material()
 		skirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(skirt)
+	_ledge_paths = []
+	_edge_arrays = [[], [], []]
+
+
+
+## Cuts an arched doorway into the cliff face at `at` (chunk-local x, z), which looks out along
+## `outward`. Only before the terrain is made (_finish_terrain); returns whether it was cut.
+func cut_doorway(at: Vector2, outward: Vector3, half_width: float, straight: float) -> bool:
+	if _terrain_parts.is_empty():
+		return false
+	return ChunkMesher.cut_arch(_terrain_parts[1], at, outward, half_width, straight)
+
+
+## Takes the ground out of one tile, for a shaft to be sunk there. Only before the terrain is
+## made (_finish_terrain); returns whether it was.
+func cut_hole(tile: Vector2i) -> bool:
+	if _terrain_parts.is_empty():
+		return false
+	return ChunkMesher.cut_tile(_terrain_parts[0], tile)
+
+
+## The ground and the cliffs themselves, and what stands on them is stood on.
+func _finish_terrain() -> void:
+	var mesh := ChunkMesher.mesh_from(_terrain_arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = "Terrain"
+	instance.mesh = mesh
+	instance.material_override = ChunkMesher.make_material()
+	add_child(instance)
 
 	var body := StaticBody3D.new()
 	body.name = "TerrainBody"
 	var shape := CollisionShape3D.new()
-	shape.shape = mesh.create_trimesh_shape()
+	## The mesh is a plain list of triangles, so its vertices are the collider's faces as they
+	## stand: no need to read them back out of the mesh (create_trimesh_shape).
+	var faces := ConcavePolygonShape3D.new()
+	faces.set_faces(_terrain_arrays[Mesh.ARRAY_VERTEX])
+	_terrain_arrays = []
+	shape.shape = faces
 	body.add_child(shape)
 	add_child(body)
 
@@ -410,18 +571,21 @@ func _with_depth(base: ShaderMaterial) -> ShaderMaterial:
 	var image := Image.create(size, size, false, Image.FORMAT_R8)
 	for z in size:
 		for x in size:
-			var value := 0.0
-			if terrain.is_deep(x, z):
-				var below := terrain.still_surface - terrain.surface_level(x, z) * ChunkMesher.STEP_HEIGHT
-				value = clampf(0.4 + 0.3 * (below - WorldGenerator.DEEP_WATER) / ChunkMesher.STEP_HEIGHT,
-						0.0, 1.0)
-			image.set_pixel(x, z, Color(value, 0.0, 0.0))
+			image.set_pixel(x, z, Color(depth_value(terrain, x, z), 0.0, 0.0))
 	var material := base
 	material.set_shader_parameter("use_depth_map", true)
 	material.set_shader_parameter("depth_map", ImageTexture.create_from_image(image))
 	material.set_shader_parameter("depth_origin", Vector2(global_position.x, global_position.z))
 	material.set_shader_parameter("depth_map_size", float(size) * ChunkMesher.TILE_SIZE)
 	return material
+
+
+## How deep a tile's still water is, for a depth map: 0 where it can be stood in, up to 1.
+static func depth_value(ground: TerrainData, x: int, z: int) -> float:
+	if not ground.is_deep(x, z):
+		return 0.0
+	var below := ground.still_surface - ground.surface_level(x, z) * ChunkMesher.STEP_HEIGHT
+	return clampf(0.4 + 0.3 * (below - WorldGenerator.DEEP_WATER) / ChunkMesher.STEP_HEIGHT, 0.0, 1.0)
 
 
 ## The lake's and the sea's water: the same water as the river, without a current. Each
@@ -441,7 +605,8 @@ static func sea_material() -> ShaderMaterial:
 	return material
 
 
-func _scatter_props() -> void:
+## With a `pacer`, lets a frame be drawn every so often: a forest is hundreds of trees.
+func _scatter_props(pacer: BuildPacer = null) -> void:
 	if biome.props.is_empty():
 		return
 	var tiles := WorldGenerator.CHUNK_TILES
@@ -454,7 +619,11 @@ func _scatter_props() -> void:
 	container.name = "Props"
 	add_child(container)
 
-	for _i in attempts:
+	for attempt in attempts:
+		if pacer != null and attempt % 8 == 0:
+			await pacer.breathe()
+			if not is_inside_tree():
+				return
 		var x := _rng.randi_range(1, tiles - 2)
 		var z := _rng.randi_range(1, tiles - 2)
 		if not _is_free(x, z):
@@ -462,28 +631,49 @@ func _scatter_props() -> void:
 		var prop := _pick_prop(total_weight)
 		if prop.is_empty():
 			continue
-		## Autumn and snow-covered trees in their seasons, in the same places.
-		var swap := Season.prop_swap(prop["path"])
-		var packed: PackedScene = load(swap[0])
-		if packed == null:
-			continue
-
-		var node := packed.instantiate() as Node3D
-		var scale_factor: float = prop["scale"] * _rng.randf_range(0.85, 1.15) * float(swap[1])
+		var node: Node3D
+		var natural := 1.0
+		var shedding := false
+		if PineTree.is_pine(prop["path"]):
+			## Thinned out, but with everything else where it was.
+			if absi(hash(Vector3i(x, index, z))) % 100 >= int(TREE_SHARE * 100.0):
+				_rng.randf()
+				_rng.randf()
+				_mark_occupied(x, z, _prop_clearance(prop["radius"]))
+				continue
+			## Which pine comes from where it stands, so it takes nothing from the sequence.
+			node = PineTree.make(PineTree.look_of(prop["path"]), hash(Vector3i(index, x, z)))
+			natural = PineTree.height_of(prop["path"])
+		elif BroadTree.is_broad(prop["path"]):
+			var kind := BroadTree.kind_of(prop["path"])
+			node = BroadTree.make(kind, BroadTree.look_of(kind), hash(Vector3i(index, x, z)))
+			natural = BroadTree.height_of(prop["path"])
+			if kind == BroadTree.Kind.ROUND:
+				shedding = true
+		else:
+			## Autumn and snow-covered trees in their seasons, in the same places.
+			var swap := Season.prop_swap(prop["path"])
+			var packed: PackedScene = load(swap[0])
+			if packed == null:
+				continue
+			node = packed.instantiate() as Node3D
+			natural = swap[1]
+		var scale_factor: float = prop["scale"] * _rng.randf_range(0.85, 1.15) * natural
 		node.scale = Vector3.ONE * scale_factor
 		node.position = _tile_centre(x, z)
 		node.rotation.y = _rng.randf() * TAU
 		container.add_child(node)
+		if shedding:
+			broadleaves.append([node.position, scale_factor])
 		var radius: float = prop["radius"]
 		## Big trunks need more room between them than the default, or a forest turns into a
 		## wall: leave a few metres of gap beyond the colliders.
-		_mark_occupied(x, z, maxi(PROP_CLEARANCE_TILES,
-				ceili(radius * COLLIDER_FRACTION * 2.0 / ChunkMesher.TILE_SIZE) + 1))
+		_mark_occupied(x, z, _prop_clearance(radius))
 
 		Culling.apply_prop_range(node, radius)
 		var record := {"node": node, "body": null, "burnt": false,
-				"burnable": _is_flammable(prop["path"]),
-				"liftable": String(prop["path"]).get_file().begins_with("rock"),
+				"burnable": prop.get("burnable", _is_flammable(prop["path"])),
+				"liftable": prop.get("liftable", String(prop["path"]).get_file().begins_with("rock")),
 				"taken": false, "radius": radius}
 		_props.append(record)
 		if radius > 0.0:
@@ -506,6 +696,11 @@ func _scatter_props() -> void:
 			record["body"] = body
 
 
+static func _prop_clearance(radius: float) -> int:
+	return maxi(PROP_CLEARANCE_TILES,
+			ceili(radius * COLLIDER_FRACTION * 2.0 / ChunkMesher.TILE_SIZE) + 1)
+
+
 func _spawn_monsters() -> void:
 	if biome.monster_ids.is_empty() or biome.monster_count <= 0:
 		return
@@ -526,17 +721,40 @@ func _spawn_monsters() -> void:
 		if data == null:
 			continue
 
-		var monster := Monster.new()
-		monster.name = "Monster_%d_%02d" % [index, placed]
-		_add_body_shape(monster, 0.45, 1.7)
-		container.add_child(monster)
-		monster.global_position = global_position + _tile_centre(x, z) + Vector3.UP * 0.4
-		monster.reset_physics_interpolation()
-		monster.configure(data)
-		monster.loot_dropped.connect(_on_monster_died)
-		monsters.append(monster)
+		var spawn := ["Monster_%d_%02d" % [index, placed],
+				global_position + _tile_centre(x, z) + Vector3.UP * 0.4, data]
+		_monster_spawns.append(spawn)
+		_make_monster(container, spawn)
 		_mark_occupied(x, z)
 		placed += 1
+
+
+func _make_monster(container: Node3D, spawn: Array) -> void:
+	var monster := Monster.new()
+	monster.name = spawn[0]
+	_add_body_shape(monster, 0.45, 1.7)
+	container.add_child(monster)
+	monster.global_position = spawn[1]
+	monster.reset_physics_interpolation()
+	monster.configure(spawn[2])
+	monster.loot_dropped.connect(_on_monster_died)
+	monsters.append(monster)
+
+
+## Puts every monster back as it was first placed: the dead return, the hurt are whole, and the
+## ones that had wandered off are home. For a world that has been played in behind the title
+## screen before the match it is handed to (GameWorld.reset_for_play).
+func respawn_monsters() -> void:
+	var container := get_node_or_null("Monsters") as Node3D
+	if container == null:
+		return
+	for monster in container.get_children():
+		## Out of the tree at once, so its name is free for the one that replaces it.
+		container.remove_child(monster)
+		monster.queue_free()
+	monsters.clear()
+	for spawn: Array in _monster_spawns:
+		_make_monster(container, spawn)
 
 
 func _spawn_chests() -> void:
@@ -604,7 +822,7 @@ func prop_marks() -> Array[Dictionary]:
 	for record in _props:
 		var node := record["node"] as Node3D
 		if node != null and is_instance_valid(node) and not record["taken"] \
-				and not record.get("crate", false):
+				and not record.get("crate", false) and not record.get("decor", false):
 			out.append({"position": global_position + node.position, "tree": record["burnable"]})
 	return out
 
@@ -888,7 +1106,7 @@ func liftable_props() -> Array[Vector3]:
 
 # --- shop and bugs ----------------------------------------------------------------------------
 
-## The shop stands as near the middle of town as there is room for it.
+## The Bug Collector's counter stands as near the middle of town as there is room for it.
 func _spawn_shop() -> void:
 	var tiles := WorldGenerator.CHUNK_TILES
 	var half := tiles / 2
@@ -905,7 +1123,7 @@ func _spawn_shop() -> void:
 				shop.name = "Shop_%d" % index
 				add_child(shop)
 				shop.position = _tile_centre(x, z)
-				shop.setup()
+				shop.setup(Shop.Kind.COLLECTOR)
 				_mark_occupied(x, z, 3)
 				return
 

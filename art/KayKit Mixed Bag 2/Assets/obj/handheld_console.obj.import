@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://daehw3t4rlqtq"
+path="res://.godot/imported/handheld_console.obj-4a91e900f160af92dff77d3a3b41bbae.mesh"
+
+[deps]
+
+files=["res://.godot/imported/handheld_console.obj-4a91e900f160af92dff77d3a3b41bbae.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 2/Assets/obj/handheld_console.obj"
+dest_files=["res://.godot/imported/handheld_console.obj-4a91e900f160af92dff77d3a3b41bbae.mesh", "res://.godot/imported/handheld_console.obj-4a91e900f160af92dff77d3a3b41bbae.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

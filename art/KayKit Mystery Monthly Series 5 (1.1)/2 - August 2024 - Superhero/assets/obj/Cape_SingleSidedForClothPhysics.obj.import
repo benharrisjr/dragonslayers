@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cv1l60d73a4rw"
+path="res://.godot/imported/Cape_SingleSidedForClothPhysics.obj-f2dfca2257090ec217312d580e4f2f9e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Cape_SingleSidedForClothPhysics.obj-f2dfca2257090ec217312d580e4f2f9e.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 5 (1.1)/2 - August 2024 - Superhero/assets/obj/Cape_SingleSidedForClothPhysics.obj"
+dest_files=["res://.godot/imported/Cape_SingleSidedForClothPhysics.obj-f2dfca2257090ec217312d580e4f2f9e.mesh", "res://.godot/imported/Cape_SingleSidedForClothPhysics.obj-f2dfca2257090ec217312d580e4f2f9e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bmtwnlx7keg7m"
+path="res://.godot/imported/Rock_3_Q_Color5.obj-e59c53b93f6eb8083a30d98ba4c2448d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Rock_3_Q_Color5.obj-e59c53b93f6eb8083a30d98ba4c2448d.mesh"]
+
+source_file="res://art/KayKit Forest Nature Pack 1.0/Assets/obj/Color5/Rock_3_Q_Color5.obj"
+dest_files=["res://.godot/imported/Rock_3_Q_Color5.obj-e59c53b93f6eb8083a30d98ba4c2448d.mesh", "res://.godot/imported/Rock_3_Q_Color5.obj-e59c53b93f6eb8083a30d98ba4c2448d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

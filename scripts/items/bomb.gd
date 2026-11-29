@@ -2,8 +2,8 @@ class_name Bomb
 extends Node3D
 
 ## A bomb: set down by someone standing still, or thrown like a rock by someone on the move. It
-## comes to rest where it lands and goes off when its fuse has burnt down -- an orange ball of
-## fire that knocks back and hurts everyone inside it, the one who lit it included.
+## comes to rest where it lands and goes off when its fuse has burnt down -- an explosion that
+## knocks back and hurts everyone inside it, the one who lit it included.
 ##
 ## Like a thrown rock, one flies on every peer from the same origin and velocity and goes off on
 ## each machine; only the host's copy hurts anything or blows open a wall.
@@ -26,6 +26,8 @@ var _model: Node3D
 var _spark: Node3D
 var _age: float = 0.0
 var _done: bool = false
+var _hot: bool = false
+var _flash: StandardMaterial3D
 
 
 func launch(player: PlayerCharacter, origin: Vector3, initial: Vector3) -> void:
@@ -93,14 +95,22 @@ func _blink() -> void:
 	var rate := 3.0 if left > 1.0 else 9.0
 	var on := fmod(_age * rate, 1.0) < 0.5
 	_spark.scale = Vector3.ONE * (1.6 if on else 0.8)
-	var shell := _model.get_node_or_null("Shell") as MeshInstance3D
-	if shell != null and shell.material_override is StandardMaterial3D:
-		(shell.material_override as StandardMaterial3D).emission = \
-				BLAST_COLOR if on and left < 1.0 else Color(0.12, 0.12, 0.16)
+	## Over the last second the whole bomb flashes with it.
+	var hot := on and left < 1.0
+	if hot != _hot:
+		_hot = hot
+		if _flash == null:
+			_flash = StandardMaterial3D.new()
+			_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_flash.albedo_color = Color(BLAST_COLOR, 0.6)
+		for mesh in _model.find_children("*", "MeshInstance3D", true, false):
+			if mesh.name != "Spark":
+				(mesh as MeshInstance3D).material_overlay = _flash if hot else null
 
 
 ## Goes off where it is. The host hurts and shoves everyone in reach, and blows open any cracked
-## wall it is beside; every peer sees the fireball.
+## wall it is beside; every peer sees the explosion.
 func explode() -> void:
 	if _done:
 		return
@@ -130,36 +140,10 @@ static func caught(tree: SceneTree, at: Vector3) -> Array[Combatant]:
 	return found
 
 
+## The explosion pack's ground blast (Vfx), as wide as the blast reaches, from the ground the
+## bomb sat on.
 func _show_blast(at: Vector3) -> void:
 	var root := GameWorld.effects_root(get_tree())
 	if root == null:
 		return
-	var ball := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.radial_segments = 24
-	sphere.rings = 12
-	ball.mesh = sphere
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(BLAST_COLOR, 0.85)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	ball.material_override = material
-	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ball)
-	ball.global_position = at
-	ball.scale = Vector3.ONE * 0.3
-	var light := OmniLight3D.new()
-	light.light_color = BLAST_COLOR
-	light.light_energy = 6.0
-	light.omni_range = RADIUS * 3.0
-	ball.add_child(light)
-	var tween := ball.create_tween()
-	tween.tween_property(ball, "scale", Vector3.ONE * RADIUS, 0.18) \
-			.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tween.parallel().tween_property(material, "albedo_color", Color(1.0, 0.8, 0.3, 0.0), 0.45) \
-			.set_delay(0.08)
-	tween.parallel().tween_property(light, "light_energy", 0.0, 0.4)
-	tween.tween_callback(ball.queue_free)
+	Vfx.explosion(root, at - Vector3.UP * RADIUS_BODY, RADIUS)

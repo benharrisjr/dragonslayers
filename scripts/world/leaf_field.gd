@@ -4,7 +4,10 @@ extends Node3D
 ## A chunk's fallen leaves, in the fall: heaped piles here and there and a litter of loose ones.
 ##
 ## Every leaf is an instance in a MultiMesh (one per 8x8-tile block, so blocks out of sight are
-## culled together), drawn with leaves.gdshader, which makes leaves flutter as anything passes.
+## culled together): a cupped sheet with one of fifty photographed dry leaves on it -- birch,
+## aspen, lime, dogwood; yellow, green, red and brown -- cut to that leaf's outline, with its
+## own normal and roughness maps (art/leaves, packed by tools/pack_leaves.py).
+## leaves.gdshader draws them, and makes them flutter as anything passes.
 ## Walking through them kicks them up: a kicked leaf is flung out and up, tumbles, drifts and
 ## settles somewhere new -- so a pile someone has run through stays run through. A sword swing
 ## or a fan's gust scatters them the same way, harder; fire burns them away.
@@ -19,6 +22,13 @@ const PILES := Vector2i(6, 11)
 const PILE_LEAVES := 110
 const PILE_RADIUS := 1.2
 const PILE_HEIGHT := 0.6
+## The ring of leaves round a broadleaf tree: how many are dropped for it; how far out its
+## middle lies and how far the band reaches either side of that, as shares of the tree's
+## height (so it lies under the edge of the crown); and how deep it is at its deepest.
+const RING_LEAVES := 800
+const RING_REACH := 0.45
+const RING_WIDTH := 0.2
+const RING_HEIGHT := 0.5
 ## Loose leaves: the chance an open tile has some, and how many.
 const LITTER_CHANCE := 0.3
 const LITTER_LEAVES := Vector2i(2, 5)
@@ -32,12 +42,22 @@ const GRAVITY := 5.5
 const DRAG := 1.6
 ## Bodies further than this from every player on this machine kick nothing: nobody is looking.
 const KICK_DISTANCE := 35.0
-## Leaf colours: crimson, rust, gold, brown, and the odd late green -- leaning away from the
-## orange of the ground itself, so the leaves stand out on it.
-const COLOURS: Array[Color] = [
-	Color(0.72, 0.12, 0.08), Color(0.6, 0.2, 0.08), Color(0.98, 0.8, 0.22),
-	Color(0.42, 0.24, 0.1), Color(0.55, 0.12, 0.12), Color(0.55, 0.55, 0.15),
+## The photographs have their own colours. Each leaf is tinted a little on top, so two of the
+## same leaf side by side are not the same: paler, warmer, redder, browner.
+const TINTS: Array[Color] = [
+	Color(1.0, 1.0, 1.0), Color(1.08, 0.98, 0.84), Color(1.1, 0.88, 0.8),
+	Color(0.84, 0.76, 0.66), Color(1.0, 1.04, 0.9), Color(0.92, 0.9, 0.86),
 ]
+
+## The atlas (see tools/pack_leaves.py): how many leaves, how many of them are broad and so
+## take two slots, and the slots across and down.
+const LEAVES := 50
+const BROAD := 20
+const ATLAS_SLOTS := Vector2i(16, 5)
+const ALBEDO := "res://art/leaves/leaves_albedo.png"
+const DETAIL := "res://art/leaves/leaves_detail.png"
+## A leaf's sheet, in metres, before it is scaled.
+const SHEET := 0.26
 
 static var _leaf_mesh: ArrayMesh
 static var _material: ShaderMaterial
@@ -49,14 +69,28 @@ var _blocks: Array[Dictionary] = []
 var _flying: Array[Array] = []
 ## The same leaves, by block * 65536 + index, so a kick can skip one already in the air.
 var _airborne: Dictionary = {}
+## How many of the leaves lie in rings round trees.
+var ringed := 0
 var _rustle_wait: float = 0.0
 var _time: float = 0.0
+var _chunk: Chunk
+## Leaves the wind may have in the air at once in one chunk (Wind): it would rather leave
+## some on the ground than take the frame rate with it. A kick still lifts what it hits.
+const WIND_FLYING := 450
+## How hard a vortex's lift pulls a leaf up against its weight.
+const WIND_LIFT := 2.6
 
 
 static func material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = ComicLook.shader_for(preload("res://scripts/world/leaves.gdshader"))
+		_material.set_shader_parameter("leaf_albedo", load(ALBEDO))
+		_material.set_shader_parameter("leaf_detail", load(DETAIL))
+		_material.set_shader_parameter("leaf_count", float(LEAVES))
+		_material.set_shader_parameter("broad_count", float(BROAD))
+		_material.set_shader_parameter("atlas_slots", Vector2(ATLAS_SLOTS))
+		_material.set_shader_parameter("sheet", SHEET)
 	return _material
 
 
@@ -67,6 +101,7 @@ static func apply_pushers(found: PackedVector4Array) -> void:
 ## Lays piles and loose leaves across `chunk`'s open ground. Returns how many leaves.
 func grow(chunk: Chunk, rng: RandomNumberGenerator) -> int:
 	name = "Leaves"
+	_chunk = chunk
 	add_to_group(GROUP)
 	var by_block := {}
 	var total := 0
@@ -107,6 +142,30 @@ func grow(chunk: Chunk, rng: RandomNumberGenerator) -> int:
 				at.y += floor_y - centre.y
 				_add(by_block, at, floor_y, _leaf_basis(rng, 0.2), rng)
 				total += 1
+	## And a ring round every broadleaf tree, of what it has dropped: a low bank under the edge
+	## of its crown, thin by the trunk and ragged round the outside, heavier on one side.
+	for tree: Array in chunk.broadleaves:
+		var foot: Vector3 = tree[0]
+		var ring := float(tree[1]) * RING_REACH
+		var width := float(tree[1]) * RING_WIDTH
+		var heavy := rng.randf() * TAU
+		for _leaf in RING_LEAVES:
+			var angle := rng.randf() * TAU
+			## Up to half are thinned out on the light side, so no ring is an even hoop.
+			var share := 0.72 + 0.28 * cos(angle - heavy)
+			var across := rng.randf() + rng.randf() - 1.0
+			var lift := rng.randf_range(0.4, 1.0)
+			if rng.randf() > share:
+				continue
+			var reach := ring + across * width * (1.3 if across > 0.0 else 0.8)
+			var at := foot + Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
+			if not chunk.is_level_ground(at, foot.y):
+				continue
+			var floor_y := chunk.ground_y(at)
+			at.y = floor_y + 0.02 + RING_HEIGHT * share * (1.0 - across * across) * lift
+			_add(by_block, at, floor_y, _leaf_basis(rng, 0.5), rng)
+			ringed += 1
+			total += 1
 	for key: Vector2i in by_block:
 		_build_block(by_block[key])
 	return total
@@ -177,6 +236,56 @@ func kick(origin: Vector3, reach: float, direction: Vector3, strength: float) ->
 	if count > 4 and _rustle_wait <= 0.0:
 		GameSfx.play_at(&"leaves", origin)
 		_rustle_wait = 0.3
+	return count
+
+
+## The wind takes leaves within `reach` of `origin` off the ground, each with this `chance`:
+## off they go with the wind where they lie, and a little up. Returns how many.
+func lift(origin: Vector3, reach: float, chance: float, wind: Wind) -> int:
+	var local := origin - global_position
+	var count := 0
+	for block_index in _blocks.size():
+		if _flying.size() >= WIND_FLYING:
+			break
+		var block: Dictionary = _blocks[block_index]
+		if not (block["bounds"] as Rect2).grow(reach + 0.5).has_point(Vector2(local.x, local.z)):
+			continue
+		var positions: PackedVector3Array = block["positions"]
+		var burnt: PackedByteArray = block["burnt"]
+		for index in positions.size():
+			if burnt[index] == 1 or randf() > chance:
+				continue
+			var offset := positions[index] - local
+			if absf(offset.y) > 3.0 or Vector2(offset.x, offset.z).length() > reach:
+				continue
+			if _airborne.has(block_index * 65536 + index):
+				continue
+			var blowing := wind.velocity_at(global_position + positions[index])
+			var velocity := Vector3(blowing.x, 0.0, blowing.z) * randf_range(0.5, 0.9) \
+					+ Vector3.UP * randf_range(1.2, 2.6)
+			_airborne[block_index * 65536 + index] = true
+			_flying.append([block_index, index, velocity,
+					Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized(),
+					randf_range(4.0, 10.0)])
+			count += 1
+			if _flying.size() >= WIND_FLYING:
+				break
+	return count
+
+
+## The wind lifts leaves in every field near what it is lifting. Called a few times a second
+## by GameWorld in the fall, round the players on this machine only.
+static func lift_all(tree: SceneTree, wind: Wind, watchers: Array[Vector3]) -> int:
+	var count := 0
+	for spot: Array in wind.lifting():
+		var at: Vector3 = spot[0]
+		var near := false
+		for watcher in watchers:
+			near = near or Vector2(watcher.x - at.x, watcher.z - at.z).length() < KICK_DISTANCE
+		if not near or float(spot[2]) <= 0.001:
+			continue
+		for field in _fields_near(tree, at, spot[1]):
+			count += field.lift(at, spot[1], spot[2], wind)
 	return count
 
 
@@ -253,6 +362,8 @@ func _physics_process(delta: float) -> void:
 	if _flying.is_empty():
 		return
 	var landed: Array[int] = []
+	var wind := Wind.current
+	var size := WorldGenerator.CHUNK_SIZE
 	for slot in _flying.size():
 		var leaf: Array = _flying[slot]
 		var block: Dictionary = _blocks[leaf[0]]
@@ -266,7 +377,22 @@ func _physics_process(delta: float) -> void:
 		var flutter := Vector3(sin(_time * 7.0 + index), 0.0, cos(_time * 6.0 + index * 1.7)) * 0.5
 		var positions: PackedVector3Array = block["positions"]
 		var floors: PackedFloat32Array = block["floor"]
+		if wind != null:
+			## Carried by the wind rather than slowed to a stop: dragged towards its speed, and
+			## lifted where a vortex lifts.
+			var blowing := wind.velocity_at(global_position + positions[index],
+					global_position.y + floors[index])
+			velocity.x += blowing.x * DRAG * delta
+			velocity.z += blowing.z * DRAG * delta
+			velocity.y += blowing.y * WIND_LIFT * delta
+			velocity.y = minf(velocity.y, 4.0)
 		var at := positions[index] + (velocity + flutter) * delta
+		if wind != null and _chunk != null:
+			## Kept to its own chunk, on the ground that is under it now.
+			at.x = clampf(at.x, 0.05, size - 0.05)
+			at.z = clampf(at.z, 0.05, size - 0.05)
+			floors[index] = _chunk.ground_y(Vector3(at.x, 0.0, at.z))
+			block["floor"] = floors
 		var basis: Basis = (block["basis"] as Array)[index]
 		basis = basis.rotated(leaf[3], float(leaf[4]) * delta).orthonormalized()
 		if at.y <= floors[index] + 0.02 and velocity.y < 0.0:
@@ -310,9 +436,15 @@ func _add(by_block: Dictionary, at: Vector3, ground: float, basis: Basis,
 			int(at.z / (BLOCK_TILES * ChunkMesher.TILE_SIZE)))
 	if not by_block.has(key):
 		by_block[key] = []
-	var colour := COLOURS[rng.randi_range(0, COLOURS.size() - 1)]
-	colour = colour * rng.randf_range(0.85, 1.12)
-	(by_block[key] as Array).append([at, ground, basis, colour])
+	(by_block[key] as Array).append([at, ground, basis, leaf_look(rng)])
+
+
+## A leaf's instance data: its tint, and in alpha which leaf of the atlas it is and how it curls
+## (see the shader).
+static func leaf_look(rng: RandomNumberGenerator) -> Color:
+	var look := TINTS[rng.randi_range(0, TINTS.size() - 1)] * rng.randf_range(0.85, 1.1)
+	look.a = (rng.randi_range(0, LEAVES - 1) + rng.randf_range(0.05, 0.95)) / LEAVES
+	return look
 
 
 func _build_block(leaves: Array) -> void:
@@ -343,20 +475,45 @@ func _build_block(leaves: Array) -> void:
 	add_child(instance)
 
 
-## One leaf, lying flat: a pointed oval with a slight fold down the middle, 0.25 m long.
+## One leaf, lying flat: a sheet SHEET metres square, folded a little along its midrib and
+## cupped, tip towards -z. leaves.gdshader lays one leaf of the atlas over it, cuts it to that
+## leaf's outline, and narrows the sheet for a narrow leaf.
 static func _leaf() -> ArrayMesh:
 	if _leaf_mesh != null:
 		return _leaf_mesh
-	var outline := [Vector3(0.0, 0.0, -0.13), Vector3(0.06, 0.0, -0.06), Vector3(0.075, 0.0, 0.02),
-			Vector3(0.05, 0.0, 0.08), Vector3(0.0, 0.0, 0.12), Vector3(-0.05, 0.0, 0.08),
-			Vector3(-0.075, 0.0, 0.02), Vector3(-0.06, 0.0, -0.06)]
-	var middle := Vector3(0.0, 0.012, 0.0)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for index in outline.size():
-		surface.add_vertex(middle)
-		surface.add_vertex(outline[index])
-		surface.add_vertex(outline[(index + 1) % outline.size()])
+	var columns := 4
+	var rows := 4
+	var points: Array = []
+	for row in rows + 1:
+		for column in columns + 1:
+			var u := float(column) / columns
+			var v := float(row) / rows
+			var across := (u - 0.5) * 2.0
+			## Folded along the middle, its sides and both ends lifting.
+			var lift := 0.014 * (1.0 - absf(across)) + 0.012 * across * across \
+					+ 0.016 * (v - 0.45) * (v - 0.45) * 4.0
+			points.append([Vector3(across * SHEET * 0.5, lift, (0.5 - v) * SHEET), Vector2(u, v)])
+	for row in rows:
+		for column in columns:
+			var corner := row * (columns + 1) + column
+			for index: int in [corner, corner + columns + 1, corner + 1,
+					corner + 1, corner + columns + 1, corner + columns + 2]:
+				surface.set_uv(points[index][1])
+				surface.add_vertex(points[index][0])
+	surface.index()
 	surface.generate_normals()
 	_leaf_mesh = surface.commit()
 	return _leaf_mesh
+
+
+## Where leaf number `leaf` is in the atlas, in pixels of an atlas `size` across and down. The
+## broad leaves come first, two slots wide each; the narrow ones after, one slot each. (The
+## shader does the same sum.)
+static func leaf_region(leaf: int, size: Vector2i) -> Rect2i:
+	var narrow := leaf >= BROAD
+	var slot := BROAD * 2 + (leaf - BROAD) if narrow else leaf * 2
+	var slot_size := Vector2i(size.x / ATLAS_SLOTS.x, size.y / ATLAS_SLOTS.y)
+	return Rect2i(Vector2i(slot % ATLAS_SLOTS.x, slot / ATLAS_SLOTS.x) * slot_size,
+			Vector2i(slot_size.x * (1 if narrow else 2), slot_size.y))

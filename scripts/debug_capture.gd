@@ -27,6 +27,8 @@ var gear: bool = false
 var map: bool = false
 ## `--capture-shop`: hand the first player a few bugs and open the shop's list.
 var shop: bool = false
+## `--capture-shop=store` talks to the shopkeeper instead (`store:<item>` puts the cursor on one).
+var shop_view: String = ""
 ## With `--capture-shop=look`: stand in front of the stall instead of opening its list.
 var look_only: bool = false
 ## `--capture-rock`: give the first player a power glove, stand them by the nearest rock, lift
@@ -38,6 +40,37 @@ var lobby: bool = false
 ## `--capture-lobby=worlds`: the world page instead. Either way, the most recently played saved
 ## world (if there is one) is the one the seats are filled for, so their cards show its heroes.
 var lobby_view: String = ""
+## `--capture-tree`: stand the first player a few steps from the nearest broadleaf tree, to see
+## the ring of leaves under it in the fall.
+var tree: bool = false
+var _at_tree: bool = false
+## `--capture-cave`: stand the first player in front of the nearest open door in a cliff, looking
+## at it. `=secret` picks one stopped up with cracked rock, `=side` looks from an angle, `=near`
+## from close by, `=well` goes to the town well instead (from above), and `=in` stands them in the doorway, which should take them through it.
+## `--capture-wind`: a whirlwind (Wind) five metres in front of the first player, in the fall.
+## `--capture-sun`: the first player's camera turned to face the sun (with `--time=0.03`, low).
+var wind_view: bool = false
+var _wind_set: bool = false
+var _wind_told: bool = false
+var sun_view: bool = false
+## `--capture-gems`: one gem of each value lying in a row in front of the first player, close up.
+var gems: bool = false
+var _gems_laid: bool = false
+var cave: bool = false
+var cave_view: String = ""
+## `--capture-yard`: stand the first player outside the graveyard's gate, looking in. `=in` just
+## inside it, `=top` looking down from the gate, `=wild` out among the graveyard's dead trees.
+## `--capture-yard=goods` stands them by the nearest stack of goods (DecorField) instead, and
+## `=rocks` by the nearest of its boulders.
+var yard: bool = false
+var yard_view: String = ""
+var _at_yard: bool = false
+## `--capture-room=<dungeon id>[:x,z[:pitch]]`: stand the first player in a dungeon, at that
+## spot of its own space (or where it is come into). `house` is the town's house, `house:out`
+## the street in front of it, and `cave:<kind>` the first room of that sort behind a cliff door
+## (chest, monsters, fairy, heart, shop).
+var room_view: String = ""
+var _at_cave: bool = false
 ## `--capture-walk`: walk the first player in a curve for the last few seconds before the
 ## photograph, swinging twice on the way -- to see tracks in the snow and grass bending and
 ## being cut.
@@ -45,6 +78,13 @@ var walk: bool = false
 ## `--capture-armor=N`: every local player at armour level N, stood in a row facing the first
 ## player's camera, to compare the dyed clothes.
 var armor: int = -1
+## `--capture-arms` (with --capture-armor): each hero in the row holds the sword and the shield
+## of their place in it -- the first the ones they start with, the last the best.
+## `--capture-arms=swing` swings the weapons as well, `=charge` holds a full charge and `=block`
+## raises the shields, `=back` turns them round (`side` a quarter), `=drink` has each drain their mug and `=bomb` has each set a bomb down. Heroes other than the Knight stand as: nothing found, the weapon, the
+## other hand, both.
+var arms: bool = false
+var arms_view: String = ""
 ## `--capture-dragon=<clip>@<seconds>`: stand the first player in front of the dragon and hold it
 ## in one of its attack poses (claw, breath, tail_sweep, wing_flap, roar, death, rest).
 ## `--capture-dragon=fly@<seconds>`: send it on a flight, stand the player under the route a
@@ -89,15 +129,102 @@ func _process(delta: float) -> void:
 		shop = false
 		var buyer := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
 		buyer.bugs = 4
-		buyer.add_item(ItemDB.NET)
-		if look_only:
-			var stall := get_tree().get_first_node_in_group("shops") as Node3D
-			buyer.global_position = stall.global_position + Vector3(0.0, 0.5, 9.0)
+		GameState.gold += 120
+		## The Bug Collector's counter in town; with `--capture-shop=store` the shopkeeper's, and
+		## with `=cave` a secret shop's. `storelook` and `cavelook` stand back from it instead.
+		var counter: Shop = null
+		var inside := shop_view.begins_with("store") or shop_view.begins_with("cave")
+		for node in get_tree().get_nodes_in_group(Shop.GROUP):
+			var found := node as Shop
+			if counter != null or (found.kind == Shop.Kind.STORE) != inside:
+				continue
+			if not inside or ShopRoom.is_store((found.get_parent() as Dungeon).dungeon_id) \
+					== shop_view.begins_with("store"):
+				counter = found
+		look_only = look_only or shop_view.ends_with("look")
+		if counter != null:
+			var back := (3.0 if inside else 4.5) if look_only else 0.0
+			buyer.global_position = counter.talk_position() + Vector3(0.0, 0.4, back)
+			buyer.velocity = Vector3.ZERO
 			buyer.reset_physics_interpolation()
-		else:
-			buyer.set_shop_open(true)
+			if not look_only:
+				buyer.set_shop_open(true, counter)
+				if shop_view.contains(":"):
+					var hud := (get_parent() as Main).split_screen.huds[0] as PlayerHUD
+					(hud.get("_shop") as ShopPanel).select(StringName(shop_view.get_slice(":", 1)))
 	if rock:
 		_drive_rock()
+	if tree and not _at_tree and _elapsed > delay - 2.0:
+		_at_tree = true
+		var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+		var nearest := Vector3.INF
+		for node in get_tree().get_nodes_in_group("chunks"):
+			for found: Array in (node as Chunk).broadleaves:
+				var at: Vector3 = (node as Chunk).global_position + found[0]
+				if at.distance_to(hero.global_position) < nearest.distance_to(hero.global_position):
+					nearest = at
+		if nearest != Vector3.INF:
+			hero.global_position = nearest + Vector3(0.0, 0.5, 7.0)
+			hero.reset_physics_interpolation()
+	if wind_view and not _wind_set and _elapsed > delay - 5.0:
+		_wind_set = true
+		var world := (get_parent() as Main).world
+		var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+		var camera := (get_parent() as Main).split_screen.cameras[0] as PlayerCamera
+		if world.wind != null:
+			## Over the ring of leaves under the nearest broadleaf, with the player stood off it.
+			var spot := hero.global_position + Vector3.FORWARD * 5.0
+			var best := INF
+			for node in get_tree().get_nodes_in_group("chunks"):
+				for found: Array in (node as Chunk).broadleaves:
+					var tree_at: Vector3 = (node as Chunk).global_position + found[0]
+					var d := tree_at.distance_to(hero.global_position)
+					if d < best:
+						best = d
+						spot = tree_at + Vector3(1, 0, 0) * float(found[1]) * LeafField.RING_REACH
+			hero.global_position = spot + Vector3(9.0, 1.0, 0.0)
+			hero.reset_physics_interpolation()
+			camera.yaw = atan2(9.0, 0.0)
+			world.wind.spawn_vortex(spot, 1.0, Vector3.ZERO)
+			world.wind.vortices[-1]["life"] = 30.0
+			world.wind.vortices[-1]["age"] = 3.0
+	if wind_view and _wind_set and _elapsed > delay - 0.2 and not _wind_told:
+		_wind_told = true
+		var flying := 0
+		for field in get_tree().get_nodes_in_group(LeafField.GROUP):
+			flying += (field as LeafField).flying_count()
+		var world := (get_parent() as Main).world
+		print("capture: wind %s, %d gusts, %d vortices, %d leaves flying" % [world.wind != null,
+				world.wind.gusts.size() if world.wind else 0,
+				world.wind.vortices.size() if world.wind else 0, flying])
+	if sun_view and _elapsed > 1.0:
+		## Facing the sun, low in the sky.
+		var world := (get_parent() as Main).world
+		var camera := (get_parent() as Main).split_screen.cameras[0] as PlayerCamera
+		var toward := DayNight.sun_direction(world.day_night.time)
+		camera.yaw = atan2(-toward.x, -toward.z)
+		camera.pitch = 6.0
+		if _elapsed > delay - 0.2 and not _wind_told:
+			_wind_told = true
+			var eye := camera.camera
+			var flare := eye.get_node_or_null("LensFlare") as MeshInstance3D
+			print("capture: sun %s on screen at %s (behind %s), flare %s visible %s strength %s" % [toward,
+					eye.unproject_position(eye.global_position + toward * 100.0),
+					eye.is_position_behind(eye.global_position + toward * 100.0), flare != null,
+					flare.visible if flare else false,
+					flare.material_override.get_shader_parameter("strength") if flare else 0.0])
+	if gems and not _gems_laid and _elapsed > delay - 1.5:
+		_gems_laid = true
+		_lay_gems()
+	if yard and not _at_yard and _elapsed > delay - 2.0:
+		_at_yard = true
+		_stand_at_yard()
+	if room_view != "" and not _at_yard and _elapsed > delay - 2.0:
+		_at_yard = true
+		_stand_in_room()
+	if cave and not _at_cave and _elapsed > delay - 2.0:
+		_at_cave = true
+		_stand_at_cave()
 	if walk:
 		_drive_walk()
 	if drop_in and not _dropped and _elapsed >= delay - 2.0:
@@ -379,6 +506,149 @@ func _nearest_pile(from: Vector3) -> Vector3:
 	return best
 
 
+func _lay_gems() -> void:
+	var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+	var camera := (get_parent() as Main).split_screen.cameras[0] as PlayerCamera
+	var right := Basis(Vector3.UP, camera.yaw) * Vector3.RIGHT
+	var ahead := Basis(Vector3.UP, camera.yaw) * Vector3.FORWARD
+	for index in Gem.VALUES.size():
+		var pickup := Pickup.new()
+		pickup.setup(Pickup.Kind.GOLD, Gem.VALUES[index], hero.global_position + ahead * 2.6
+				+ right * (index - 2) * 0.9 + Vector3.UP * 0.4)
+		GameWorld.effects_root(get_tree()).add_child(pickup)
+
+
+func _stand_at_yard() -> void:
+	var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+	var target := Vector3.INF
+	var stand := Vector3(0, 0, 8.0)
+	var pitch := 16.0
+	if yard_view.contains("goods") or yard_view.contains("rocks"):
+		## The nearest thing the decor stood solid: a stack of goods, or a boulder.
+		for field in get_tree().get_nodes_in_group(DecorField.GROUP):
+			var chunk := (field as Node).get_parent() as Chunk
+			for record in chunk._props:
+				var node := record["node"] as Node3D
+				if node == null or node.get_parent() != field \
+						or bool(record.get("decor", false)) != yard_view.contains("goods"):
+					continue
+				if node.global_position.distance_to(hero.global_position) \
+						< target.distance_to(hero.global_position):
+					target = node.global_position
+		stand = Vector3(4.0, 0, 6.0)
+	else:
+		var cemetery := get_tree().get_first_node_in_group(Graveyard.GROUP) as Graveyard
+		if cemetery != null:
+			var out := cemetery.global_transform.basis.z
+			target = cemetery.global_position + out * cemetery.half
+			stand = out * 9.0
+			if yard_view.contains("in"):
+				target = cemetery.global_position
+				stand = out * (cemetery.half - 3.0)
+			elif yard_view.contains("top"):
+				stand = out * 14.0
+				pitch = 50.0
+			elif yard_view.contains("wild"):
+				target = cemetery.global_position + out * (cemetery.half + 14.0)
+				stand = out * 8.0 + cemetery.global_transform.basis.x * 6.0
+	if target == Vector3.INF:
+		print("capture: nothing of that sort to stand by")
+		return
+	print("capture: yard view '%s' at %s" % [yard_view, target])
+	hero.global_position = target + stand + Vector3.UP * 0.4
+	hero.velocity = Vector3.ZERO
+	hero.rotation.y = atan2(-stand.x, -stand.z)
+	hero.reset_physics_interpolation()
+	var camera := (get_parent() as Main).split_screen.cameras[0] as PlayerCamera
+	camera.yaw = atan2(stand.x, stand.z)
+	camera.pitch = pitch
+
+
+func _stand_in_room() -> void:
+	var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+	var camera := (get_parent() as Main).split_screen.cameras[0] as PlayerCamera
+	var parts := room_view.split(":")
+	var room: Dungeon = null
+	for dungeon in Dungeon.all(get_tree()):
+		if parts[0] == "store" and ShopRoom.is_store(dungeon.dungeon_id):
+			room = dungeon
+		elif parts[0] == "house" and HouseRoom.is_house(dungeon.dungeon_id):
+			room = dungeon
+		elif parts[0] == "cave" and dungeon.cave and parts.size() > 1 and room == null \
+				and String(CaveRoom.Kind.keys()[dungeon.cave_kind]).to_lower() == parts[1]:
+			room = dungeon
+		elif String(dungeon.dungeon_id) == parts[0]:
+			room = dungeon
+	if room == null:
+		print("capture: no such room as %s" % room_view)
+		return
+	if parts[0] in ["house", "store"] and parts.size() > 1 and parts[1] == "out":
+		var door := DungeonEntrance.for_dungeon(get_tree(), room.dungeon_id)
+		var out := door.global_transform.basis.z
+		var back := float(parts[2]) if parts.size() > 2 else 9.0
+		hero.global_position = door.global_position + out * back + Vector3.UP * 0.4
+		camera.yaw = atan2(out.x, out.z)
+		camera.pitch = 24.0
+	else:
+		var at := room.entry_position()
+		var spot := parts[1].split(",") if parts.size() > 1 else PackedStringArray()
+		## `<id>:door` stands by its locked door, on the side it is come to from.
+		if parts.size() > 1 and parts[1] == "door" and not room.doors.is_empty():
+			var door := room.doors[0]
+			var link := room.links[door.link]
+			var near := room.steps_from(room.area_at(at), [door.link])
+			var side: int = link["a"] if near.has(link["a"]) else link["b"]
+			var toward := room.areas[side].get_center() - (link["at"] as Vector2)
+			toward = toward.normalized() * 2.6
+			at = door.global_position + Vector3(toward.x, 0.3, toward.y)
+		## With the map up as well, half the dungeon has been walked.
+		if map:
+			var steps := room.steps_from(room.area_at(room.entry_position()))
+			for area: int in steps:
+				if int(steps[area]) <= 3:
+					room.visited[area] = true
+		if spot.size() == 2:
+			at = room.to_global(Vector3(float(spot[0]), 0.3, float(spot[1])))
+		hero.global_position = at + Vector3.UP * 0.2
+		camera.yaw = 0.0
+		if parts.size() > 2 and parts[2].is_valid_float():
+			camera.pitch = float(parts[2])
+	print("capture: room %s at %s" % [room.dungeon_id, hero.global_position])
+	hero.velocity = Vector3.ZERO
+	hero.reset_physics_interpolation()
+
+
+func _stand_at_cave() -> void:
+	var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+	var best: DungeonEntrance = null
+	for door in DungeonEntrance.all(get_tree()):
+		if door.kind != DungeonEntrance.Kind.CAVE or door.secret != cave_view.contains("secret"):
+			continue
+		if best == null or door.global_position.distance_to(hero.global_position) \
+				< best.global_position.distance_to(hero.global_position):
+			best = door
+	if cave_view.contains("well"):
+		best = DungeonEntrance.for_dungeon(get_tree(), &"well")
+	if best == null:
+		print("capture: no such cave door")
+		return
+	print("capture: cave %s carved=%s at %s" % [best.name, best.carved, best.global_position])
+	var out := best.global_transform.basis.z
+	var across := best.global_transform.basis.x
+	var back := 2.0 if cave_view.contains("near") else 4.5
+	var stand := out * back + (across * 2.5 if cave_view.contains("side") else Vector3.ZERO)
+	if cave_view.contains("in"):
+		## Into a cave's mouth, or dropped from over the middle of the well.
+		stand = Vector3.UP * 2.2 if cave_view.contains("well") else -out * 0.8
+	hero.global_position = best.global_position + stand + Vector3.UP * 0.3
+	hero.velocity = Vector3.ZERO
+	hero.rotation.y = atan2(-stand.x, -stand.z)
+	hero.reset_physics_interpolation()
+	var camera := (get_parent() as Main).split_screen.cameras[0] as PlayerCamera
+	camera.yaw = atan2(stand.x, stand.z)
+	camera.pitch = 48.0 if cave_view.contains("well") else 14.0
+
+
 func _line_up_armored() -> void:
 	var pids := PlayerRegistry.local_pids()
 	var first := PlayerRegistry.body_of(pids[0]) as PlayerCharacter
@@ -393,8 +663,35 @@ func _line_up_armored() -> void:
 		if hero == null:
 			continue
 		hero.set_armor_level(armor)
-		hero.global_position = start + right * (index - (pids.size() - 1) * 0.5) * 1.5
-		hero.rotation.y = atan2(toward.x, toward.z)
+		## Where along the row this hero stands. For the arms the first player -- whose view it
+		## is -- stands second, so the row is centred and can be looked at from close.
+		var place := index
+		var spacing := 1.5
+		if arms:
+			place = [1, 0, 2, 3][index % 4]
+			spacing = 1.15
+			((get_parent() as Main).split_screen.cameras[index] as PlayerCamera).camera.fov = 30.0
+			if hero.archetype.id == &"knight":
+				hero.set_weapon_level(place)
+				hero.set_off_hand_level(place)
+			else:
+				## The others have one upgrade for each hand: neither, either, both.
+				hero.set_weapon_level(place & 1)
+				hero.set_off_hand_level(place >> 1)
+			if arms_view.contains("swing"):
+				hero.use_ability(-1)
+			if arms_view.contains("charge"):
+				hero.charge_level = 1.0
+			elif arms_view.contains("block"):
+				hero.blocking = true
+			elif arms_view.contains("drink"):
+				hero.drink()
+			elif arms_view.contains("bomb"):
+				hero.add_item(ItemDB.BOMB)
+				hero.use_bomb()
+		hero.global_position = start + right * (place - (pids.size() - 1) * 0.5) * spacing
+		hero.rotation.y = atan2(toward.x, toward.z) + (PI if arms and arms_view.contains("back") else 0.0) \
+				+ (PI * 0.5 if arms and arms_view.contains("side") else 0.0)
 		hero.reset_physics_interpolation()
 
 
@@ -429,7 +726,7 @@ func _drive_dragon() -> void:
 			hero.velocity = Vector3.ZERO
 		var back := dragon.global_position - hero.global_position
 		camera.yaw = atan2(-back.x, -back.z)
-		camera.pitch_offset = -20.0
+		camera.pitch = 22.0
 		if _elapsed > delay - 1.6 and dragon._air_clip_time < 0.0 and not _thrown:
 			_thrown = true
 			dragon._net_spray(dragon._spray_points())

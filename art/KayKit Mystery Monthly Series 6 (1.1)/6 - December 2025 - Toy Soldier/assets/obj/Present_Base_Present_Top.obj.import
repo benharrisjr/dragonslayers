@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://yn7kpv0d1gsu"
+path="res://.godot/imported/Present_Base_Present_Top.obj-70461dfebfa9bab63757b871c9f03876.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Present_Base_Present_Top.obj-70461dfebfa9bab63757b871c9f03876.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/6 - December 2025 - Toy Soldier/assets/obj/Present_Base_Present_Top.obj"
+dest_files=["res://.godot/imported/Present_Base_Present_Top.obj-70461dfebfa9bab63757b871c9f03876.mesh", "res://.godot/imported/Present_Base_Present_Top.obj-70461dfebfa9bab63757b871c9f03876.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

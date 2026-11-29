@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dlvmjr83qtgem"
+path="res://.godot/imported/bicycle_fork.obj-177e63c114dcefb27b9b6b25b3f8ceb7.mesh"
+
+[deps]
+
+files=["res://.godot/imported/bicycle_fork.obj-177e63c114dcefb27b9b6b25b3f8ceb7.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 1/Assets/obj/bicycle_fork.obj"
+dest_files=["res://.godot/imported/bicycle_fork.obj-177e63c114dcefb27b9b6b25b3f8ceb7.mesh", "res://.godot/imported/bicycle_fork.obj-177e63c114dcefb27b9b6b25b3f8ceb7.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -29,6 +29,13 @@ var _libraries: Dictionary = {}
 
 
 func _ready() -> void:
+	var began := Time.get_ticks_usec()
+	_load_libraries()
+	if LoadTimer.enabled:
+		print("[load] rig animations loaded in %.0f ms" % ((Time.get_ticks_usec() - began) / 1000.0))
+
+
+func _load_libraries() -> void:
 	for key: String in LIBRARIES:
 		var res: Resource = load(ANIM_ROOT + LIBRARIES[key])
 		if res is AnimationLibrary:

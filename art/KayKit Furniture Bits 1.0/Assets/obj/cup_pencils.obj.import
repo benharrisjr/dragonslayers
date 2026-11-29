@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cenjeg8yn6wfk"
+path="res://.godot/imported/cup_pencils.obj-37511f30e416d760a33670afbbc8ca6d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/cup_pencils.obj-37511f30e416d760a33670afbbc8ca6d.mesh"]
+
+source_file="res://art/KayKit Furniture Bits 1.0/Assets/obj/cup_pencils.obj"
+dest_files=["res://.godot/imported/cup_pencils.obj-37511f30e416d760a33670afbbc8ca6d.mesh", "res://.godot/imported/cup_pencils.obj-37511f30e416d760a33670afbbc8ca6d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

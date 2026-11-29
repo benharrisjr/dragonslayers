@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://8rwhorl4rrxq"
+path="res://.godot/imported/Copper_Bars_Stack_Small.obj-876b8f949ce4e6bc62de205aecce139e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Copper_Bars_Stack_Small.obj-876b8f949ce4e6bc62de205aecce139e.mesh"]
+
+source_file="res://art/KayKit Resource Bits 1.0/Assets/obj/Copper_Bars_Stack_Small.obj"
+dest_files=["res://.godot/imported/Copper_Bars_Stack_Small.obj-876b8f949ce4e6bc62de205aecce139e.mesh", "res://.godot/imported/Copper_Bars_Stack_Small.obj-876b8f949ce4e6bc62de205aecce139e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

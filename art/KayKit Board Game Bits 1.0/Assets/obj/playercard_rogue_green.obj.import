@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://di6no2nmmkdgk"
+path="res://.godot/imported/playercard_rogue_green.obj-0596f6fc5a794a990ae211b793072c4b.mesh"
+
+[deps]
+
+files=["res://.godot/imported/playercard_rogue_green.obj-0596f6fc5a794a990ae211b793072c4b.mesh"]
+
+source_file="res://art/KayKit Board Game Bits 1.0/Assets/obj/playercard_rogue_green.obj"
+dest_files=["res://.godot/imported/playercard_rogue_green.obj-0596f6fc5a794a990ae211b793072c4b.mesh", "res://.godot/imported/playercard_rogue_green.obj-0596f6fc5a794a990ae211b793072c4b.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

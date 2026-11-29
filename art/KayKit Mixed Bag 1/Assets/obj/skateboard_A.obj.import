@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://djl3oyc7pd0kb"
+path="res://.godot/imported/skateboard_A.obj-a301f239010741b5e5469f0849a6dc62.mesh"
+
+[deps]
+
+files=["res://.godot/imported/skateboard_A.obj-a301f239010741b5e5469f0849a6dc62.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 1/Assets/obj/skateboard_A.obj"
+dest_files=["res://.godot/imported/skateboard_A.obj-a301f239010741b5e5469f0849a6dc62.mesh", "res://.godot/imported/skateboard_A.obj-a301f239010741b5e5469f0849a6dc62.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

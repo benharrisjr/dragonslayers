@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://d0n05ad6hko0c"
+path="res://.godot/imported/tracks_split_left.obj-481ebaece5697863176694c26fd032d7.mesh"
+
+[deps]
+
+files=["res://.godot/imported/tracks_split_left.obj-481ebaece5697863176694c26fd032d7.mesh"]
+
+source_file="res://art/KayKit Holiday Bits 1.0/Assets/obj/tracks_split_left.obj"
+dest_files=["res://.godot/imported/tracks_split_left.obj-481ebaece5697863176694c26fd032d7.mesh", "res://.godot/imported/tracks_split_left.obj-481ebaece5697863176694c26fd032d7.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

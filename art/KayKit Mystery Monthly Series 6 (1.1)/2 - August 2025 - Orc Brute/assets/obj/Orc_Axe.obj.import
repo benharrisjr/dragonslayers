@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cwk4avkvoa2go"
+path="res://.godot/imported/Orc_Axe.obj-d9dee5adae988f2ff10ddd694045faa5.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Orc_Axe.obj-d9dee5adae988f2ff10ddd694045faa5.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/2 - August 2025 - Orc Brute/assets/obj/Orc_Axe.obj"
+dest_files=["res://.godot/imported/Orc_Axe.obj-d9dee5adae988f2ff10ddd694045faa5.mesh", "res://.godot/imported/Orc_Axe.obj-d9dee5adae988f2ff10ddd694045faa5.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

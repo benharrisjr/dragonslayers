@@ -66,7 +66,6 @@ func build(pids: Array[int]) -> void:
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		## Each pane is its own viewport, so the project's MSAA setting does not reach it. 4x
 		## smooths the terrain's cliff edges and the props' silhouettes; the low tier keeps 2x.
-		## (FXAA and TAA are not available in the Compatibility renderer.)
 		viewport.msaa_3d = Viewport.MSAA_2X if GraphicsQuality.is_low() else Viewport.MSAA_4X
 		container.add_child(viewport)
 

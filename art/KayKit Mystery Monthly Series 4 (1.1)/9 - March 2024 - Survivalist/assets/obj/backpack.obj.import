@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://71qn1elh4mt4"
+path="res://.godot/imported/backpack.obj-68478e04402700ac1c34676630ddb595.mesh"
+
+[deps]
+
+files=["res://.godot/imported/backpack.obj-68478e04402700ac1c34676630ddb595.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/9 - March 2024 - Survivalist/assets/obj/backpack.obj"
+dest_files=["res://.godot/imported/backpack.obj-68478e04402700ac1c34676630ddb595.mesh", "res://.godot/imported/backpack.obj-68478e04402700ac1c34676630ddb595.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

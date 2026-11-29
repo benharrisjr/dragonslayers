@@ -24,10 +24,11 @@ func _ready() -> void:
 	## Barbarian. Slower than the sword and narrower, but throws whatever it hits much further.
 	_add(_make(&"axe_cleave", "Axe Cleave", AbilityData.Shape.MELEE_ARC, {
 		"damage": 1, "knockback": 12.0, "knockback_lift": 0.45, "range": 3.9, "arc_degrees": 70.0,
-		"cooldown": 0.95, "wind_up": 0.38, "animation": "melee/Melee_2H_Attack_Chop",
-		## The axe comes down at 0.83 s into the clip; played at 2.2x it lands on the wind-up,
-		## with the slash.
-		"animation_speed": 2.2,
+		"cooldown": 0.95, "wind_up": 0.38, "animation": "melee/Melee_1H_Attack_Chop",
+		## The hand axe comes down at 0.63 s into the clip; played at 1.65x it lands on the
+		## wind-up, with the slash. The great axe is swung with both hands (ItemDB.AXES): that
+		## clip comes down at 0.83 s, so it plays at 2.2x.
+		"animation_speed": 1.65,
 	}))
 	## Thief. Short reach and a narrow point, but fast enough to land three for the sword's two.
 	_add(_make(&"dagger_stab", "Dagger Stab", AbilityData.Shape.MELEE_ARC, {
@@ -92,8 +93,66 @@ func _ready() -> void:
 	}))
 
 
+## An ability by id. "sword_swing@2.1" is the sword swing as a hero with a level 2 weapon and a
+## level 1 other hand makes it (see for_arms): made the first time it is asked for, the same on
+## every machine. "sword_swing@2" is the same with nothing in the other hand.
 func get_ability(id: StringName) -> AbilityData:
+	if not _abilities.has(id) and String(id).contains("@"):
+		if not String(id).contains("."):
+			return get_ability(StringName(String(id) + ".0"))
+		var base_name := StringName(String(id).get_slice("@", 0))
+		var base: AbilityData = _abilities.get(base_name)
+		var levels := String(id).get_slice("@", 1)
+		var weapon_level := levels.get_slice(".", 0).to_int()
+		var off_level := levels.get_slice(".", 1).to_int()
+		var owner := ItemDB.attack_owner(base_name)
+		if base == null or owner.is_empty() or weapon_level < 0 or off_level < 0 \
+				or weapon_level > ItemDB.max_weapon(owner[0]) \
+				or off_level > ItemDB.max_off_hand(owner[0]) or weapon_level + off_level == 0:
+			return null
+		var weapon := ItemDB.weapon_of(owner[0], weapon_level)
+		var better := base.duplicate() as AbilityData
+		better.id = id
+		better.damage = base.damage - 1 + int(weapon["damage"])
+		better.range = base.range + float(weapon["reach"])
+		better.projectile_speed = base.projectile_speed + float(weapon.get("speed", 0.0))
+		var clip: Array = (weapon.get("clips", {}) as Dictionary).get(base_name, [])
+		if not clip.is_empty():
+			better.animation = clip[0]
+			better.animation_speed = clip[1]
+		## What is in the other hand only changes the charged attack.
+		if owner[1]:
+			var extra: Dictionary = ItemDB.off_hand_of(owner[0], off_level).get("charged", {})
+			for field: String in extra:
+				if extra[field] is String:
+					better.set(field, extra[field])
+				elif field == "animation_speed":
+					better.animation_speed = extra[field]
+				else:
+					better.set(field, better.get(field) + extra[field])
+		_abilities[id] = better
 	return _abilities.get(id)
+
+
+## `base` (a hero's weapon attack or charged attack) as their arms at these levels make it.
+func for_arms(base: AbilityData, weapon_level: int, off_level: int = 0) -> AbilityData:
+	if base == null or (weapon_level <= 0 and off_level <= 0):
+		return base
+	var owner := ItemDB.attack_owner(base.id)
+	if owner.is_empty():
+		return base
+	var weapon := clampi(weapon_level, 0, ItemDB.max_weapon(owner[0]))
+	## Only the charged attack has a version for each other hand.
+	var off := clampi(off_level, 0, ItemDB.max_off_hand(owner[0])) if owner[1] else 0
+	if weapon + off == 0:
+		return base
+	var made := get_ability(StringName("%s@%d.%d" % [base.id, weapon, off]))
+	return made if made != null else base
+
+
+## The id an ability was made from: "sword_spin" for "sword_spin@2".
+static func base_id(id: StringName) -> StringName:
+	return StringName(String(id).get_slice("@", 0))
 
 
 func has(id: StringName) -> bool:

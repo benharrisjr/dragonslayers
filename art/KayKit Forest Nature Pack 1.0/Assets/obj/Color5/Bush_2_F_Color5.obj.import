@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://buukskfluy2ef"
+path="res://.godot/imported/Bush_2_F_Color5.obj-a7382cad0a8e1402f680ff740a45fcc1.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Bush_2_F_Color5.obj-a7382cad0a8e1402f680ff740a45fcc1.mesh"]
+
+source_file="res://art/KayKit Forest Nature Pack 1.0/Assets/obj/Color5/Bush_2_F_Color5.obj"
+dest_files=["res://.godot/imported/Bush_2_F_Color5.obj-a7382cad0a8e1402f680ff740a45fcc1.mesh", "res://.godot/imported/Bush_2_F_Color5.obj-a7382cad0a8e1402f680ff740a45fcc1.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -119,7 +119,7 @@ func _refresh() -> void:
 	elif held:
 		_detail.text = ItemDB.description(id)
 	else:
-		_detail.text = "Not found yet. Look in the large chests, or ask at the bug shop."
+		_detail.text = "Not found yet. Look in the large chests, or ask at the shop in town."
 	var on_pad := PlayerBindings.on_pad(slot)
 	var button := PlayerBindings.hotkey_label(slot, ItemDB.SLOT_USABLE)
 	if on_pad:

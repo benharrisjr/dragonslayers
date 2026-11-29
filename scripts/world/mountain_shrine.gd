@@ -204,12 +204,11 @@ func _show(amount: float) -> void:
 
 
 ## The beam's look: added light, brightest at the crystal and gone by its top, and faded out as
-## the camera comes close so it never washes over the view of someone standing beside it. A shader
-## per shrine rather than a shared static one: nothing static may hold a rendering resource past
-## shutdown.
+## the camera comes close so it never washes over the view of someone standing beside it. One
+## shader for every shrine, held by ShaderKeep (a node, freed with the tree: nothing static may
+## hold a rendering resource past shutdown), so it is compiled once.
 static func _beam_shader() -> Shader:
-	var shader := Shader.new()
-	shader.code = """
+	return ShaderKeep.from_code(&"shrine_beam", """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 tint : source_color = vec4(1.0);
@@ -223,5 +222,4 @@ void fragment() {
 	ALBEDO = tint.rgb;
 	ALPHA = tint.a * rise * rise * near;
 }
-"""
-	return shader
+""")

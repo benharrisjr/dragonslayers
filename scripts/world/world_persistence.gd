@@ -75,6 +75,7 @@ static func open_chests(tree: SceneTree, names: PackedStringArray) -> void:
 
 ## Big chests whose guardian was beaten, unlocked without a fanfare.
 static func unlock_chests(tree: SceneTree, names: PackedStringArray) -> void:
+	LockedDoor.open_named(tree, names)
 	for node in tree.get_nodes_in_group("chests"):
 		var chest := node as TreasureChest
 		if chest != null and names.has(String(chest.name)):

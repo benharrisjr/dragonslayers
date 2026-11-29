@@ -37,6 +37,8 @@ func _ready() -> void:
 	add_to_group(PadNav.SCOPE_GROUP)  # D-pad hand navigation (PadNav)
 	if background_scene:
 		add_child(background_scene.instantiate())
+	## A hero playing by themselves behind the menu, over the backdrop once their world is built.
+	add_child(TitleDemo.new())
 	_build_title()
 	_build_buttons()
 	_add_version_button()
@@ -201,6 +203,12 @@ func _maybe_show_patch_notes() -> void:
 # --- Buttons -----------------------------------------------------------------------
 
 func _on_play() -> void:
+	if SceneManager.is_transitioning():
+		return
+	## The world behind the menu is kept: the match starts in it if it is the one picked.
+	var demo := get_node_or_null("TitleDemo") as TitleDemo
+	if demo != null:
+		demo.park()
 	SceneManager.change_scene(ProjectConfig.GAME_SCENE)
 
 

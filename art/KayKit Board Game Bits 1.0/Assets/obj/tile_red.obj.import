@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cxw0ixub63yfw"
+path="res://.godot/imported/tile_red.obj-f5d0c07b8e9efe68a6aeecdece0a187c.mesh"
+
+[deps]
+
+files=["res://.godot/imported/tile_red.obj-f5d0c07b8e9efe68a6aeecdece0a187c.mesh"]
+
+source_file="res://art/KayKit Board Game Bits 1.0/Assets/obj/tile_red.obj"
+dest_files=["res://.godot/imported/tile_red.obj-f5d0c07b8e9efe68a6aeecdece0a187c.mesh", "res://.godot/imported/tile_red.obj-f5d0c07b8e9efe68a6aeecdece0a187c.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

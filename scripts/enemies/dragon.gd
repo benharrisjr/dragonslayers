@@ -303,8 +303,8 @@ func paint_for_season(kind: Season.Kind) -> void:
 				continue
 			var painted := original.duplicate() as StandardMaterial3D
 			painted.albedo_texture = Dragon.season_texture(original.albedo_texture, kind)
-			mesh.set_surface_override_material(surface, ComicLook.convert_material(painted))
-		ComicLook.apply(mesh)
+			mesh.set_surface_override_material(surface, ComicLook.convert_material(painted, true))
+		ComicLook.apply(mesh, true)
 
 
 ## The palette texture with its blue swatches turned to the season's colour. Not cached: there is

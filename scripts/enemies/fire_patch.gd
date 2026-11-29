@@ -21,6 +21,11 @@ const TICK_INTERVAL := 0.8
 const DAMAGE := 1
 ## A gentle upward shove, so being burned nudges you out rather than pinning you in place.
 const KNOCKBACK := 4.0
+## The flames standing on it (Vfx.flame): how big, and about how many to a metre of radius.
+const FLAME_SIZE := 0.9
+const FLAMES_PER_METRE := 2.2
+## Seconds before it goes out that its flames stop catching, so they die down with the glow.
+const DYING := 1.0
 
 ## One mesh and one material for every patch that will ever burn. Each patch used to build its
 ## own and then rewrite the material's alpha and emission every frame -- with a dozen of them
@@ -40,6 +45,7 @@ var owner_pid: int = 0
 var _age: float = 0.0
 var _tick: float = 0.0
 var _mesh: MeshInstance3D
+var _flames: Array[Node3D] = []
 
 
 func ignite(at: Vector3, patch_radius: float,
@@ -60,7 +66,7 @@ func ignite(at: Vector3, patch_radius: float,
 	## machine (each runs its own copy).
 	LeafField.burn_all(get_tree(), at, radius)
 	GrassField.burn_all(get_tree(), at, radius)
-	SnowTrails.melt_all(get_tree(), at, radius)
+	GroundTrails.melt_all(get_tree(), at, radius)
 
 
 func _process(delta: float) -> void:
@@ -77,6 +83,10 @@ func _process(delta: float) -> void:
 		_mesh.transparency = clampf(1.0 - remaining, 0.0, 0.85)
 		var pulse := 0.85 + 0.15 * sin(_age * 6.0)
 		_mesh.scale = Vector3(radius * pulse, 1.0, radius * pulse)
+	if not _flames.is_empty() and _age >= LIFETIME - DYING:
+		for flame in _flames:
+			Vfx.quench(flame)
+		_flames.clear()
 
 	if not NetworkManager.is_host():
 		return
@@ -127,6 +137,19 @@ func _build_visual() -> void:
 	_mesh.position.y = 0.08
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
+	## Flames over it: one in the middle and a ring round it, each turned a little at random so
+	## no two patches burn alike. The same on every machine is not needed: they only show.
+	var ring := maxi(3, roundi(radius * FLAMES_PER_METRE))
+	var turn := randf() * TAU
+	for index in ring + 1:
+		var flame := Vfx.flame(FLAME_SIZE)
+		if index > 0:
+			var angle := turn + TAU * index / ring
+			flame.position = Vector3(cos(angle), 0.0, sin(angle)) * radius * randf_range(0.5, 0.7)
+		## Standing on the ground rather than half sunk in it: the flame's steady core is centred.
+		flame.position.y = FLAME_SIZE * 0.3
+		add_child(flame)
+		_flames.append(flame)
 
 
 static func shared_mesh() -> CylinderMesh:
@@ -142,10 +165,11 @@ static func shared_mesh() -> CylinderMesh:
 static func shared_material() -> StandardMaterial3D:
 	if _shared_material == null:
 		_shared_material = StandardMaterial3D.new()
-		_shared_material.albedo_color = Color(1.0, 0.45, 0.12, 0.7)
+		## Embers under the flames: deep orange, and see-through enough for the ground to show.
+		_shared_material.albedo_color = Color(0.85, 0.28, 0.06, 0.5)
 		_shared_material.emission_enabled = true
-		_shared_material.emission = Color(1.0, 0.5, 0.15)
-		_shared_material.emission_energy_multiplier = 2.0
+		_shared_material.emission = Color(0.9, 0.3, 0.06)
+		_shared_material.emission_energy_multiplier = 1.0
 		_shared_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_shared_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return _shared_material

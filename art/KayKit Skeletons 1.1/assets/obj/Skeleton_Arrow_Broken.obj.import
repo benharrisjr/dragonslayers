@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://d1v4j3ytrey5a"
+path="res://.godot/imported/Skeleton_Arrow_Broken.obj-787a20de357a22d74f81a8fe8b1b00ac.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Skeleton_Arrow_Broken.obj-787a20de357a22d74f81a8fe8b1b00ac.mesh"]
+
+source_file="res://art/KayKit Skeletons 1.1/assets/obj/Skeleton_Arrow_Broken.obj"
+dest_files=["res://.godot/imported/Skeleton_Arrow_Broken.obj-787a20de357a22d74f81a8fe8b1b00ac.mesh", "res://.godot/imported/Skeleton_Arrow_Broken.obj-787a20de357a22d74f81a8fe8b1b00ac.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

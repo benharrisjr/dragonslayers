@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://7moq4dlgipkc"
+path="res://.godot/imported/trunk_small_C.obj-ba198e9288645b67fd84e9f046e10bdf.mesh"
+
+[deps]
+
+files=["res://.godot/imported/trunk_small_C.obj-ba198e9288645b67fd84e9f046e10bdf.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/trunk_small_C.obj"
+dest_files=["res://.godot/imported/trunk_small_C.obj-ba198e9288645b67fd84e9f046e10bdf.mesh", "res://.godot/imported/trunk_small_C.obj-ba198e9288645b67fd84e9f046e10bdf.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

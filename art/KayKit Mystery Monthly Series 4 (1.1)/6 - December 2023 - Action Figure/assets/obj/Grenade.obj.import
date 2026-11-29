@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://coehbkuy3av67"
+path="res://.godot/imported/Grenade.obj-a401438a4a81a687487e7b1614ccc1b6.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Grenade.obj-a401438a4a81a687487e7b1614ccc1b6.mesh"]
+
+source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/6 - December 2023 - Action Figure/assets/obj/Grenade.obj"
+dest_files=["res://.godot/imported/Grenade.obj-a401438a4a81a687487e7b1614ccc1b6.mesh", "res://.godot/imported/Grenade.obj-a401438a4a81a687487e7b1614ccc1b6.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

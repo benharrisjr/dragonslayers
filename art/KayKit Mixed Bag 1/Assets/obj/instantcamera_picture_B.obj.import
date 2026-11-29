@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://chbktvyybnruf"
+path="res://.godot/imported/instantcamera_picture_B.obj-18a0cd2bc188a556b14f917c3a2a6ede.mesh"
+
+[deps]
+
+files=["res://.godot/imported/instantcamera_picture_B.obj-18a0cd2bc188a556b14f917c3a2a6ede.mesh"]
+
+source_file="res://art/KayKit Mixed Bag 1/Assets/obj/instantcamera_picture_B.obj"
+dest_files=["res://.godot/imported/instantcamera_picture_B.obj-18a0cd2bc188a556b14f917c3a2a6ede.mesh", "res://.godot/imported/instantcamera_picture_B.obj-18a0cd2bc188a556b14f917c3a2a6ede.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

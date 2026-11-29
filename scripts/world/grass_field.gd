@@ -4,10 +4,10 @@ extends Node3D
 ## A chunk's seasonal ground cover: summer's long grass, or spring's flowers.
 ##
 ## Long grass grows in patches (noise over the chunk's open ground), a few tufts to a tile. Every
-## tuft -- two crossed quads with a handful of blades cut out of each -- is an instance in a
-## MultiMesh, one per 16x16-tile block so blocks out of sight are culled as a unit, drawn with
-## grass.gdshader, which blows it about in gusts and bends and splays it away from whatever walks
-## through it. A sword (or an axe, or a dagger) cuts what its swing passes through; fire and a
+## tuft -- one quad, turned to the camera, with a clump of blades painted on it (BinbunGrass's
+## atlas, art/grass_clumps) -- is an instance in a MultiMesh, one per 16x16-tile block so blocks
+## out of sight are culled as a unit, drawn with grass.gdshader, which colours it from a palette
+## by where it stands, blows it about in gusts and bends it away from whatever walks through it. A sword (or an axe, or a dagger) cuts what its swing passes through; fire and a
 ## shattering rock flatten what they land on. Cutting shrinks a tuft to stubble rather than
 ## removing it, so a mown path stays visible.
 ##
@@ -30,8 +30,13 @@ const STUBBLE := 0.16
 ## Beyond this a block is not drawn. Grass is knee-high: past here it is a smudge of colour the
 ## ground already has. The shader shrinks it away before then, so it does not pop.
 const DRAW_DISTANCE := 85.0
-## Two crossed quads per tuft, twice as wide as they are tall.
+## How wide a tuft is (before its own scale): a little wider than it is tall.
 const TUFT_WIDTH := 1.1
+## The clumps of blades, four to the atlas, and the greens a field is coloured with (BinbunGrass's
+## palette: light, mid and dark), picked by a noise laid over the world.
+const CLUMPS := "res://art/grass_clumps/grass_clumps_atlas.png"
+const PALETTE: Array[Color] = [Color(0.659, 0.792, 0.345), Color(0.459, 0.655, 0.263),
+		Color(0.275, 0.510, 0.196)]
 ## Flower clumps per open tile, and how much bigger the Kenney models are drawn.
 const FLOWER_CHANCE := 0.06
 const FLOWER_SCALE := Vector2(1.4, 2.1)
@@ -64,9 +69,40 @@ static func material() -> ShaderMaterial:
 		_material = ShaderMaterial.new()
 		_material.shader = ComicLook.shader_for(preload("res://scripts/world/grass.gdshader"))
 		_material.set_shader_parameter("wind_noise", _wind_noise())
+		_material.set_shader_parameter("shape_atlas", load(CLUMPS))
+		_material.set_shader_parameter("tuft_width", TUFT_WIDTH)
+		_material.set_shader_parameter("color_gradient", ShaderKeep.texture(&"grass_palette", _palette))
+		_material.set_shader_parameter("color_noise", ShaderKeep.texture(&"grass_colour_noise",
+				_colour_noise))
 		_material.set_shader_parameter("fade_start", DRAW_DISTANCE - 30.0)
 		_material.set_shader_parameter("fade_end", DRAW_DISTANCE - 5.0)
 	return _material
+
+
+## The palette as a strip to look colours up in: light, mid and dark green, each holding a sixth
+## of the way either side of its middle, as BinbunGrass's gradient has them.
+static func _palette() -> GradientTexture1D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.166667, 0.5, 0.833333])
+	gradient.colors = PackedColorArray(PALETTE)
+	var strip := GradientTexture1D.new()
+	strip.gradient = gradient
+	strip.width = 64
+	return strip
+
+
+## Broad, soft patches for picking each tuft's green.
+static func _colour_noise() -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 6
+	noise.frequency = 0.008
+	var texture := NoiseTexture2D.new()
+	texture.width = 512
+	texture.height = 512
+	texture.seamless = true
+	texture.seamless_blend_skirt = 0.2
+	texture.noise = noise
+	return texture
 
 
 ## Soft, seamless noise for the gusts, scrolled across the world by the shader.
@@ -276,6 +312,25 @@ static func burn_all(tree: SceneTree, origin: Vector3, reach: float) -> int:
 	return count
 
 
+## Stands every cut blade and burnt flower back up, as when the field was grown.
+func regrow() -> void:
+	for block in _blocks:
+		var cut_flags: PackedByteArray = block["cut"]
+		for index in cut_flags.size():
+			if cut_flags[index] == 1:
+				cut_flags[index] = 0
+				(block["multimesh"] as MultiMesh).set_instance_transform(index,
+						Transform3D(block["basis"][index], (block["roots"] as PackedVector3Array)[index]))
+		block["cut"] = cut_flags
+	for bed in _beds:
+		var burnt: PackedByteArray = bed["burnt"]
+		for index in burnt.size():
+			if burnt[index] == 1:
+				burnt[index] = 0
+				(bed["multimesh"] as MultiMesh).set_instance_transform(index, bed["transforms"][index])
+		bed["burnt"] = burnt
+
+
 ## Cuts grass in every field in the match. See cut().
 static func cut_all(tree: SceneTree, origin: Vector3, reach: float,
 		facing: Vector3 = Vector3.ZERO, arc_degrees: float = 360.0) -> int:
@@ -375,25 +430,24 @@ func _add_instance(multimesh: MultiMesh, grass: bool) -> void:
 	add_child(instance)
 
 
-## One tuft: two upright quads crossed at right angles, TUFT_WIDTH across and 1 m tall, cut into
-## four rows so the wind and a push bend them smoothly. The shader draws the blades on them.
+## One tuft: a quad TUFT_WIDTH across and 1 m tall, cut into four rows so the wind and a push
+## bend it smoothly. The shader turns it to the camera and draws a clump of blades on it.
 static func _blade() -> ArrayMesh:
 	if _blade_mesh != null:
 		return _blade_mesh
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows := 4
-	var half := TUFT_WIDTH * 0.5
-	for across: Vector3 in [Vector3(half, 0.0, 0.0), Vector3(0.0, 0.0, half)]:
-		for row in rows:
-			var low := float(row) / rows
-			var high := float(row + 1) / rows
-			var corners := [[-across, low, 0.0], [across, low, 1.0], [across, high, 1.0],
-					[-across, high, 0.0]]
-			for index in [0, 1, 2, 0, 2, 3]:
-				var corner: Array = corners[index]
-				surface.set_uv(Vector2(corner[2], corner[1]))
-				surface.set_normal(Vector3.UP)
-				surface.add_vertex((corner[0] as Vector3) + Vector3(0.0, corner[1], 0.0))
+	var across := Vector3(TUFT_WIDTH * 0.5, 0.0, 0.0)
+	for row in rows:
+		var low := float(row) / rows
+		var high := float(row + 1) / rows
+		var corners := [[-across, low, 0.0], [across, low, 1.0], [across, high, 1.0],
+				[-across, high, 0.0]]
+		for index in [0, 1, 2, 0, 2, 3]:
+			var corner: Array = corners[index]
+			surface.set_uv(Vector2(corner[2], corner[1]))
+			surface.set_normal(Vector3.UP)
+			surface.add_vertex((corner[0] as Vector3) + Vector3(0.0, corner[1], 0.0))
 	_blade_mesh = surface.commit()
 	return _blade_mesh

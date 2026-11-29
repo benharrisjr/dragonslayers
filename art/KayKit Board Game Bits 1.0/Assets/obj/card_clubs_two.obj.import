@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://lxdgb5cy0cba"
+path="res://.godot/imported/card_clubs_two.obj-d587bde860e059b9dea1ef1d809a0807.mesh"
+
+[deps]
+
+files=["res://.godot/imported/card_clubs_two.obj-d587bde860e059b9dea1ef1d809a0807.mesh"]
+
+source_file="res://art/KayKit Board Game Bits 1.0/Assets/obj/card_clubs_two.obj"
+dest_files=["res://.godot/imported/card_clubs_two.obj-d587bde860e059b9dea1ef1d809a0807.mesh", "res://.godot/imported/card_clubs_two.obj-d587bde860e059b9dea1ef1d809a0807.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

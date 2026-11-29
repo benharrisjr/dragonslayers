@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://d1vi5s18o1qt"
+path="res://.godot/imported/path_C.obj-5711dc1c9a7d11f470d1be6f286c2914.mesh"
+
+[deps]
+
+files=["res://.godot/imported/path_C.obj-5711dc1c9a7d11f470d1be6f286c2914.mesh"]
+
+source_file="res://art/KayKit Halloween Bits 1.0/Assets/obj/path_C.obj"
+dest_files=["res://.godot/imported/path_C.obj-5711dc1c9a7d11f470d1be6f286c2914.mesh", "res://.godot/imported/path_C.obj-5711dc1c9a7d11f470d1be6f286c2914.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

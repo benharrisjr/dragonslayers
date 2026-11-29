@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b3puxdssnjlwl"
+path="res://.godot/imported/rug_oval_A.obj-ec83d8c12717e9111be6cd55df58f31e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/rug_oval_A.obj-ec83d8c12717e9111be6cd55df58f31e.mesh"]
+
+source_file="res://art/KayKit Furniture Bits 1.0/Assets/obj/rug_oval_A.obj"
+dest_files=["res://.godot/imported/rug_oval_A.obj-ec83d8c12717e9111be6cd55df58f31e.mesh", "res://.godot/imported/rug_oval_A.obj-ec83d8c12717e9111be6cd55df58f31e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

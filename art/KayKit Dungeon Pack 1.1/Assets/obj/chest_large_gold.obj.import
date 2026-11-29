@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b3yf4xxav1jxq"
+path="res://.godot/imported/chest_large_gold.obj-916b3995de3f2357b71cc34a4f74058d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/chest_large_gold.obj-916b3995de3f2357b71cc34a4f74058d.mesh"]
+
+source_file="res://art/KayKit Dungeon Pack 1.1/Assets/obj/chest_large_gold.obj"
+dest_files=["res://.godot/imported/chest_large_gold.obj-916b3995de3f2357b71cc34a4f74058d.mesh", "res://.godot/imported/chest_large_gold.obj-916b3995de3f2357b71cc34a4f74058d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false
