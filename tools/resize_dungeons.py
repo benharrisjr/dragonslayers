@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Stretches the dungeon scenes so that every room and hall is at least a screen across and deep.
+"""Stretches the dungeon scenes so that every room is at least MIN_ACROSS by MIN_DEEP.
 
-The camera in a dungeon keeps to one room at a time (PlayerCamera, "the locked view"), and a
-room smaller than the view at its nearest (DUNGEON_NEAR) shows black beside it. This pulls each
-scene out like a rubber sheet -- along x and along z separately -- until every Room*/Hall* floor
-is at least MIN_ACROSS by MIN_DEEP, moving the walls, pillars, braziers and markers with the
-floors. What stood close to a wall stays that close to it. A doorway that would have been pulled
+Rooms are kept narrower than the view (PlayerCamera), so their side walls are on the screen, but
+not so small that a fight has no room to move. This pulls a scene out like a rubber sheet --
+along x and along z separately -- until every Room* floor is at least that big (halls are left
+as narrow as they are drawn, unless a room beside them pulls them along), moving the walls,
+pillars, braziers and markers with the floors. What stood close to a wall stays that close to it. A doorway that would have been pulled
 as wide as its hall is walled back in to the width it had.
 
 Safe to run again: a scene whose floors are already big enough is left as it is.
@@ -16,9 +16,9 @@ import math
 import re
 import sys
 
-## The floor a 16:9 pane takes in from DUNGEON_NEAR (10 m), less the walls shown round it.
-MIN_ACROSS = 26.0
-MIN_DEEP = 12.0
+## The least floor of a room, across and deep (PlayerCamera.ROOM_LEAST has the same numbers).
+MIN_ACROSS = 12.0
+MIN_DEEP = 10.0
 ## The floors are tiled in 2 m squares.
 GRID = 2.0
 ## Things this close to the edge of a floor keep their distance from it.
@@ -41,11 +41,11 @@ def number(value):
 class Axis:
     """One direction of the sheet: where each old coordinate goes."""
 
-    def __init__(self, spans, least):
+    def __init__(self, spans, enforced, least):
         self.marks = sorted({edge for span in spans for edge in span})
         old = [b - a for a, b in zip(self.marks, self.marks[1:])]
         new = list(old)
-        for low, high in sorted(spans, key=lambda span: span[1] - span[0]):
+        for low, high in sorted(enforced, key=lambda span: span[1] - span[0]):
             inside = [i for i, mark in enumerate(self.marks[:-1]) if low <= mark < high]
             length = sum(new[i] for i in inside)
             if length >= least - 1e-6:
@@ -144,13 +144,14 @@ def resize(path, check):
         if min(wall["size"][0], wall["size"][2]) > WALL_THICK + 0.01 or wall["size"][1] < 1.5:
             sys.exit("%s: %s is neither a floor nor a wall" % (path, wall["name"]))
     areas = [rect(n) for n in floors]
-    across = Axis([(r[0], r[2]) for r in areas], MIN_ACROSS)
-    deep = Axis([(r[1], r[3]) for r in areas], MIN_DEEP)
+    rooms = [rect(n) for n in floors if n["name"].startswith("Room")]
+    across = Axis([(r[0], r[2]) for r in areas], [(r[0], r[2]) for r in rooms], MIN_ACROSS)
+    deep = Axis([(r[1], r[3]) for r in areas], [(r[1], r[3]) for r in rooms], MIN_DEEP)
     if not across.changed and not deep.changed:
         print("%s: big enough already" % path)
         return True
     if check:
-        print("%s: has floors under %g x %g" % (path, MIN_ACROSS, MIN_DEEP))
+        print("%s: has rooms under %g x %g" % (path, MIN_ACROSS, MIN_DEEP))
         return False
     doors = openings(areas, [rect(n) for n in walls])
 

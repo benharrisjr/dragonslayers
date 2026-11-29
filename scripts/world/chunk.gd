@@ -152,6 +152,7 @@ func place(ctx: Dictionary = {}, pacer: BuildPacer = null) -> void:
 		_build_sea()
 	elif biome.water_level >= 0:
 		_build_lake()
+	_build_still_footing()
 	_place_torches(ctx.get("torches", []))
 	LoadTimer.mark("chunks: water, torches")
 	if pacer != null:
@@ -562,6 +563,50 @@ func _build_sea() -> void:
 	add_child(instance)
 
 
+## How far over the still water's surface a raft rides.
+const RAFT_RIDE := 0.05
+
+
+## What a raft floats on out on the sea and the lake, as on the river (RiverBuilder): a slab at
+## the water line over every tile whose ground is under it, on the layer only a player carrying
+## a raft collides with. The shallows are covered too, so a raft is walked off the beach and onto
+## the water with no step at the edge: where the sand comes up through the surface, the slab and
+## the ground meet. Runs of tiles in a row share one box.
+func _build_still_footing() -> void:
+	if terrain.still_surface == -INF:
+		return
+	var top := terrain.still_surface + RAFT_RIDE
+	var size := terrain.size
+	var tile := ChunkMesher.TILE_SIZE
+	var body := StaticBody3D.new()
+	body.name = "RaftStillWater"
+	body.collision_layer = Combatant.LAYER_WATER
+	body.collision_mask = 0
+	add_child(body)
+	for z in size:
+		var x := 0
+		while x < size:
+			if not _under_still(x, z, top):
+				x += 1
+				continue
+			var run := 1
+			while x + run < size and _under_still(x + run, z, top):
+				run += 1
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(run * tile, 0.4, tile)
+			shape.shape = box
+			shape.position = Vector3((x + run * 0.5) * tile, top - 0.2, (z + 0.5) * tile)
+			body.add_child(shape)
+			x += run
+
+
+func _under_still(x: int, z: int, top: float) -> bool:
+	if terrain.is_deep(x, z):
+		return true
+	return ground_y(Vector3((x + 0.5) * ChunkMesher.TILE_SIZE, 0.0, (z + 0.5) * ChunkMesher.TILE_SIZE)) < top
+
+
 ## A still-water material made to know how deep this chunk's water is, tile by tile, so
 ## deep water shows darker with a pale line along the drop -- the edge has to be readable before
 ## anyone walks off it. The pattern is in world space and runs on TIME, so every chunk's water
@@ -782,9 +827,12 @@ func _spawn_chests() -> void:
 		chest.name = "Chest_%d_%02d" % [index, placed]
 		container.add_child(chest)
 		chest.position = _tile_centre(x, z)
-		chest.setup(large, _rng.randi_range(15, 30) * (3 if large else 1))
+		## The large chest holds its piece of gear and nothing else; the small ones hold gems.
+		## (The roll is made either way, so every chunk's draws stay where they were.)
+		var gold := _rng.randi_range(15, 30)
 		if large:
 			chest.item_id = ItemDB.chest_item(index, biome.id)
+		chest.setup(large, 0 if large else gold)
 		chest.opened.connect(_on_chest_opened)
 		chests.append(chest)
 		_mark_occupied(x, z)
@@ -988,7 +1036,7 @@ static func struck(tree: SceneTree, point: Vector3, radius: float) -> void:
 			chunk._net_break_crate.rpc(index)
 		else:
 			chunk._net_break_crate(index)
-		chunk.spawn_crate_loot(node.global_position + Vector3.UP * 0.5)
+		chunk.spawn_crate_loot(node.global_position)
 
 
 ## A crate breaks apart on every peer: gone from the ground, in a burst of its own splinters.

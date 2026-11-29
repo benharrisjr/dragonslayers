@@ -99,13 +99,30 @@ func _run() -> void:
 		player.global_position = feather_chest.global_position + Vector3(1.2, 0.5, 0.0)
 		player.reset_physics_interpolation()
 		await _settle(0.4)
+		var said: Array = []
+		var listen := func(lines: PackedStringArray, _seconds: float) -> void: said.append(lines)
+		player.announced.connect(listen)
 		feather_chest.try_open(player)
 		await _settle(0.6)
 		_check("the gear chest opens", feather_chest.is_open)
-		## Walk onto what it dropped.
-		player.global_position = feather_chest.global_position + Vector3(0.0, 0.5, 2.4)
-		await _settle(0.6)
-		_check("walking over the feather picks it up", player.has_item(ItemDB.FEATHER))
+		_check("and the feather goes straight into the opener's hands",
+				player.has_item(ItemDB.FEATHER) and player.is_showcasing())
+		_check("held up overhead, and named in a message",
+				player.visual.is_holding_up() and not said.is_empty()
+				and String((said[0] as PackedStringArray)[0]) == "You found the Feather!",
+				str(said))
+		_check("an item chest is large, and holds nothing else",
+				feather_chest.is_large and _pickups_near(feather_chest.global_position, 6.0) == 0)
+		var stood := player.global_position
+		Input.action_press("p0_up")
+		await _settle(0.4)
+		Input.action_release("p0_up")
+		_check("the hero stands still while holding it up",
+				_flat_distance(player.global_position, stood) < 0.2)
+		await _settle(PlayerCharacter.SHOWCASE_TIME)
+		player.announced.disconnect(listen)
+		_check("and is free again afterwards", not player.is_showcasing()
+				and not player.visual.is_holding_up())
 	if not player.has_item(ItemDB.FEATHER):
 		player.add_item(ItemDB.FEATHER)
 
@@ -303,8 +320,20 @@ func _run() -> void:
 		player.global_position = chest.global_position + Vector3(1.0, 0.5, 0.0)
 		await _settle(0.4)
 		chest.try_open(player)
-		await _settle(0.6)
+		await _settle(1.0)
 		_check("a chest opens", chest.is_open)
+		if chest.item_id == &"":
+			## Gems are flung out clear of it, onto the ground in front.
+			var clear := true
+			var landed := 0
+			for node in get_tree().get_nodes_in_group("pickups"):
+				var pickup := node as Pickup
+				if pickup == null or pickup.global_position.distance_to(chest.global_position) > 6.0:
+					continue
+				landed += 1
+				clear = clear and _flat_distance(pickup.global_position, chest.global_position) > 1.8
+			_check("its gems land clear of the chest, where they can be picked up",
+					landed > 0 and clear, "%d nearby" % landed)
 
 	# --- right-button free look ---
 	await _check_mouse_look(player)
@@ -376,6 +405,10 @@ func _check_saved_world() -> void:
 			opened.append(String(node.name))
 	_check("there is an opened chest to remember", not opened.is_empty())
 	GameState.gold = 77
+	## Where they stand and how their camera is turned: both are put back on loading.
+	var stood_at := player.resume_position
+	var view := Vector3(0.9, 35.0, float(PlayerCamera.Preset.BEHIND))
+	player.resume_view = view
 	var revealed := DungeonEntrance.revealed_names(get_tree())
 	_check("there are dungeon entrances found to remember", revealed.size() >= 3, str(revealed))
 	world.save_progress()
@@ -411,8 +444,19 @@ func _check_saved_world() -> void:
 	_check("the hero comes back with their gear", same,
 			"%s vs %s" % [str(hero.gear) if hero != null else "no hero", str(gear_before)])
 	_check("and their heart containers", hero != null and hero.max_health == hearts)
-	_check("starting in town", hero != null
-			and rebuilt.chunk_containing(hero.global_position) == rebuilt.chunk_of_biome(&"town"))
+	_check("back where they stood", hero != null and stood_at.is_finite()
+			and Vector2(hero.global_position.x - stood_at.x, hero.global_position.z - stood_at.z).length() < 1.0
+			and absf(hero.global_position.y - stood_at.y) < 1.5,
+			"%s vs %s" % [str(hero.global_position) if hero != null else "no hero", str(stood_at)])
+	var rig: PlayerCamera = null
+	for node in get_tree().root.find_children("*", "PlayerCamera", true, false):
+		if (node as PlayerCamera).player == hero:
+			rig = node
+	_check("with their camera turned as it was", rig != null
+			and (rig._dungeon != null or (is_equal_approx(rig.yaw, view.x)
+					and is_equal_approx(rig.pitch, view.y)))
+			and rig.preset == PlayerCamera.Preset.BEHIND,
+			"%.2f %.1f" % [rig.yaw, rig.pitch] if rig != null else "no camera")
 	_check("and the dragon is back", rebuilt.dragon != null and not rebuilt.dragon.is_dead)
 	_check("the dungeon entrances found stay found", DungeonEntrance.revealed_names(get_tree()) == revealed,
 			"%s vs %s" % [DungeonEntrance.revealed_names(get_tree()), revealed])
@@ -1385,6 +1429,17 @@ func _finish() -> void:
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
+## Loose gems and hearts within `radius` of `at`.
+func _pickups_near(at: Vector3, radius: float) -> int:
+	var count := 0
+	for node in get_tree().get_nodes_in_group("pickups"):
+		var pickup := node as Pickup
+		if pickup != null and pickup.kind != Pickup.Kind.ITEM \
+				and pickup.global_position.distance_to(at) <= radius:
+			count += 1
+	return count
+
+
 func _settle(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
@@ -1449,6 +1504,9 @@ func _park_monsters_near(at: Vector3, radius: float) -> Array:
 
 func _unpark_monsters(parked: Array) -> void:
 	for entry: Array in parked:
+		## Checked before the cast: casting one freed while it was parked is an error.
+		if not is_instance_valid(entry[0]):
+			continue
 		var monster := entry[0] as Monster
 		if is_instance_valid(monster):
 			monster.global_position = entry[1]
@@ -1541,6 +1599,30 @@ func _check_deep_water(player: PlayerCharacter) -> void:
 				"%.1f m from the last safe tile, %.1f m from the start, hp %d -> %d" % [back,
 					_flat_distance(player.global_position, run["start"]), before, player.health])
 		await _settle(0.5)
+		## The same walk with a raft: off the shallows and out onto the water, afloat.
+		var had_raft := player.has_item(ItemDB.RAFT)
+		player.add_item(ItemDB.RAFT)
+		player.respawn_at(run["start"])
+		await _settle(0.8)
+		went_in[0] = false
+		player.respawned.connect(on_respawn)
+		var rafted := false
+		walked = 0.0
+		Input.action_press(action)
+		while not went_in[0] and walked < 3.0:
+			await _settle(0.05)
+			walked += 0.05
+			rafted = rafted or player.is_rafting()
+		Input.action_release(action)
+		await _settle(0.3)
+		player.respawned.disconnect(on_respawn)
+		_check("with a raft, the %s's deep water is rafted out onto, not fallen into" % biome,
+				not went_in[0] and rafted and player.is_rafting(),
+				"in: %s, rafting: %s, %.2f m over the surface" % [went_in[0], player.is_rafting(),
+					player.global_position.y - float(player._river.get("surface", 0.0))])
+		if not had_raft:
+			player.remove_item(ItemDB.RAFT)
+		await _settle(0.3)
 	player.health = player.max_health
 	player.respawn_at(home - Vector3.UP * 1.5)
 	player._safe_position = home_safe
@@ -1673,9 +1755,8 @@ func _check_dungeons(player: PlayerCharacter) -> void:
 		await _through(player, town.house, false)
 		_check("out of the house it is daylight again",
 				main.split_screen.cameras[0].camera.environment == null)
-		_check("and the view is the player's to turn again",
-				not is_equal_approx((main.split_screen.cameras[0] as PlayerCamera).pitch, PlayerCamera.DUNGEON_PITCH)
-				and not (main.split_screen.cameras[0] as PlayerCamera)._mask[0].visible)
+		_check("and nothing round the view is blacked out any more",
+				not (main.split_screen.cameras[0] as PlayerCamera)._mask[0].visible)
 
 	## A locked door: shut without the key, opened by walking up to it with one.
 	var well := Dungeon.by_id(get_tree(), &"well")
@@ -1743,20 +1824,33 @@ func _through(player: PlayerCharacter, entrance: DungeonEntrance, clear: bool) -
 		return
 	_check("%s: down there it is dark, not daylight" % id,
 			main.split_screen.cameras[0].camera.environment != null)
-	## The view is locked looking down from the south, on the room they are in and no further.
+	## The view is the player's to turn down here as well, and the room they are in is all that
+	## shows; looking straight down on it, both of its side walls are on the screen.
 	var view := main.split_screen.cameras[0] as PlayerCamera
 	var room := inside.area_at(player.global_position)
-	var reach := view.view_reach(view._room_distance)
-	var seen := inside.areas[room].grow(inside.wall_reach + PlayerCamera.ROOM_MARGIN_NORTH + 0.05)
-	var looked := inside.to_local(view._room_focus)
-	_check("%s: the view is locked top-down on the room, and does not see past its walls" % id,
-			is_equal_approx(view.pitch, PlayerCamera.DUNGEON_PITCH) and is_zero_approx(view.yaw)
-			and view._mask.size() == 4 and view._mask[0].visible and inside.visited.has(room)
-			and (reach.z * 2.0 > seen.size.x or (looked.x - reach.z >= seen.position.x
-			and looked.x + reach.z <= seen.end.x)),
-			"pitch %.0f, looking at %s in %s" % [view.pitch, looked, seen])
+	var turned_from := view.yaw
+	view._turn(0.6, -10.0)
+	await _settle(0.1)
+	_check("%s: the view turns and tilts in a dungeon" % id,
+			absf(angle_difference(view.yaw, turned_from + 0.6)) < 0.01,
+			"yaw %.2f from %.2f" % [view.yaw, turned_from])
+	view.restore_view(Vector3(0.0, PlayerCamera.OVERHEAD_PITCH, PlayerCamera.Preset.OVERHEAD))
+	var middle := inside.areas[room].get_center()
+	var back := player.global_position
+	_place(player, inside.to_global(Vector3(middle.x, 0.0, middle.y)), back)
+	await _settle(1.0)
+	var rect := inside.areas[room]
+	var walls_seen := true
+	for x: float in [rect.position.x, rect.end.x]:
+		var wall := inside.to_global(Vector3(x, 1.0, middle.y))
+		var on_screen := view.camera.unproject_position(wall)
+		walls_seen = walls_seen and view.camera.is_position_in_frustum(wall) \
+				and view.camera.get_viewport().get_visible_rect().has_point(on_screen)
+	_check("%s: its first room's side walls are both on the screen" % id,
+			walls_seen and view._mask.size() == 4 and view._mask[0].visible and inside.visited.has(room),
+			"room %s" % rect)
 	if not inside.cave and inside.links.size() > 0:
-		## Through the first doorway: the view slides over to the next room, and gets there.
+		## Through the first doorway: the next room is the one shown.
 		var link := inside.links[0]
 		for candidate in inside.links:
 			if candidate["a"] == room or candidate["b"] == room:
@@ -1765,16 +1859,12 @@ func _through(player: PlayerCharacter, entrance: DungeonEntrance, clear: bool) -
 		var into := inside.areas[next].get_center()
 		var door: Vector2 = link["at"]
 		var step := door + (into - door).normalized() * 2.0
-		var back := player.global_position
 		_place(player, inside.to_global(Vector3(step.x, 0.0, step.y)), back)
-		await _settle(0.15)
-		var sliding := view.is_sliding()
-		await _settle(PlayerCamera.SLIDE_TIME + 0.3)
-		_check("%s: going through a doorway slides the view to the next room" % id,
-				sliding and not view.is_sliding() and view._area == next and inside.visited.has(next),
-				"sliding %s, area %d of %d" % [sliding, view._area, next])
-		_place(player, back, back + Vector3.FORWARD)
-		await _settle(PlayerCamera.SLIDE_TIME + 0.3)
+		await _settle(0.6)
+		_check("%s: going through a doorway shows the next room" % id,
+				view._area == next and inside.visited.has(next), "area %d of %d" % [view._area, next])
+	_place(player, back, back + Vector3.FORWARD)
+	await _settle(0.5)
 	## The boxes a dungeon is laid out with are hidden under the kit's stone, and still solid.
 	var from := player.global_position + Vector3.UP * 1.0
 	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.LEFT * 60.0)
@@ -1802,25 +1892,30 @@ func _clear(player: PlayerCharacter, dungeon: Dungeon, entrance: DungeonEntrance
 	boss.take_damage(boss.max_health * 3, boss.global_position + Vector3.FORWARD, 0.0, 0.0)
 	await _settle(0.4)
 	_check("%s: beating the guardian unlocks it" % id, not chest.locked)
+	var reward := dungeon.reward_item
+	## Someone who already has it is shown it, and the chest shuts on it again.
+	var had := player.has_item(reward)
+	if not ItemDB.is_consumable(reward) and reward != ItemDB.ARMOR:
+		player.add_item(reward)
+		await _press("p0_interact")
+		await _settle(0.4)
+		_check("%s: a hero who already has %s is not given another" % [id, reward],
+				not chest.is_open and chest._showing)
+		await _settle(TreasureChest.SHOW_TIME + 0.6)
+		_check("%s: and the chest shuts with it still inside" % id,
+				not chest.is_open and not chest._showing and chest.item_id == reward)
+		player.remove_item(reward)
+	## Hearts and armour are used up on the spot rather than held.
+	var hearts := player.max_health
+	var armour := player.armor_level
 	await _press("p0_interact")
 	await _settle(0.6)
 	_check("%s: the big chest opens" % id, chest.is_open)
-	var reward := dungeon.reward_item
-	var lying: Pickup = null
-	for node in get_tree().get_nodes_in_group("pickups"):
-		var pickup := node as Pickup
-		if pickup != null and pickup.item_id() == reward and dungeon.is_ancestor_of(pickup):
-			lying = pickup
-	_check("%s: with %s inside" % [id, reward], lying != null)
-	if lying != null:
-		player.remove_item(reward)
-		## Hearts and armour are used up on the spot rather than held.
-		var hearts := player.max_health
-		var armour := player.armor_level
-		_place(player, lying.global_position, lying.global_position + Vector3.FORWARD)
-		await _settle(1.2)
-		_check("%s: and it can be picked up" % id, player.has_item(reward)
-				or player.max_health > hearts or player.armor_level > armour)
+	_check("%s: and %s goes straight to its opener" % [id, reward], player.has_item(reward)
+			or player.max_health > hearts or player.armor_level > armour)
+	await _settle(PlayerCharacter.SHOWCASE_TIME)
+	if had and not player.has_item(reward):
+		player.add_item(reward)
 	_unpark_monsters(parked)
 	await _leave(player, dungeon, entrance)
 

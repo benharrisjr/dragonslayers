@@ -29,6 +29,11 @@ signal shop_toggled(open: bool)
 signal purse_changed
 ## Walked over a gem worth `amount` (the gold it added is the party's, see add_gold).
 signal gem_collected(amount: int)
+## A message for this player's own pane (the box along the bottom): its lines, and how long it
+## stays up. Local players only.
+signal announced(lines: PackedStringArray, seconds: float)
+## A saved world has put this hero's camera back as it was (PlayerCamera picks it up).
+signal view_restored(view: Vector3)
 
 ## Falling costs a heart's worth of points. Enough to make ledges frightening, not enough to
 ## make a knockback into a pit a run-ender.
@@ -71,7 +76,8 @@ const HOOK_COOLDOWN := 0.8
 const HOOK_HEIGHT := 0.5
 ## The lantern drops its fire a stride ahead, and takes a moment before it can drop another.
 const LANTERN_REACH := 1.8
-const LANTERN_RADIUS := 2.0
+## About the footprint of the single flame it drops: only what stands in that flame burns.
+const LANTERN_RADIUS := 0.6
 const LANTERN_COOLDOWN := 2.5
 const LANTERN_ANIM := "general/Use_Item"
 ## How long a player set alight by a friend's lantern runs about, how often the panic changes
@@ -149,6 +155,18 @@ var archetype: ArchetypeData
 var visual: CharacterVisual
 var targeting: TargetingService
 var camera_yaw: float = 0.0
+## Where a saved world puts this hero back next session: the last solid footing they stood on
+## (never mid-air, in water or on a pit's lip). Kept by the owner and synced to the host, which
+## is the one that writes the save.
+var resume_position: Vector3 = Vector3.INF
+## Their camera as it was: turn, tilt (degrees) and preset (PlayerCamera.Preset), or a preset of
+## -1 before any camera has reported. Kept by the owner's camera and synced like resume_position.
+var resume_view: Vector3 = Vector3(0.0, 0.0, -1.0)
+## Holding up something just taken from a chest: seconds left. The body stands still facing its
+## camera, which comes in close (PlayerCamera), until it is over.
+var showcase_left: float = 0.0
+## How long that lasts.
+const SHOWCASE_TIME := 3.4
 
 var magic: float = 100.0
 var max_magic: float = 100.0
@@ -301,6 +319,7 @@ func configure(player_pid: int, data: ArchetypeData) -> void:
 		add_item(item)
 
 	_safe_position = global_position
+	resume_position = global_position
 	PlayerRegistry.register_body(pid, self)
 	health_changed.emit(health, max_health)
 	magic_changed.emit(magic, max_magic)
@@ -347,6 +366,7 @@ func _physics_process(delta: float) -> void:
 	_tick_knockback(delta)
 	_tick_magic(delta)
 	_tick_cooldowns(delta)
+	showcase_left = maxf(showcase_left - delta, 0.0)
 
 	if not _is_local:
 		## Remote copies are moved by their owner's synchroniser; running the controller here
@@ -363,7 +383,10 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_charge_seen = false
-	_read_actions()
+	if showcase_left > 0.0:
+		blocking = false
+	else:
+		_read_actions()
 	if not _charge_seen:
 		cancel_charge()
 	_move(delta)
@@ -475,7 +498,8 @@ func _move(delta: float) -> void:
 
 	var wish := Vector2.ZERO
 	if _input != null and knockback_time <= 0.0 and not visual.is_acting() \
-			and not (inventory_open or shop_open) and hook == null and not is_stunned():
+			and not (inventory_open or shop_open) and hook == null and not is_stunned() \
+			and showcase_left <= 0.0:
 		wish = _input.move_vector()
 	## Movement is camera-relative, and each split-screen player has their own camera, so the
 	## yaw comes from that player's pane rather than from a single world camera.
@@ -582,7 +606,10 @@ func _move(delta: float) -> void:
 	## target is what makes clicking an enemy feel like committing to it.
 	var current_target := targeting.target()
 	var face_direction := Vector3.ZERO
-	if current_target != null:
+	if showcase_left > 0.0:
+		## Turned round to face this player's own camera, to show off what they found.
+		face_direction = Basis(Vector3.UP, camera_yaw) * Vector3.BACK
+	elif current_target != null:
 		face_direction = current_target.global_position - global_position
 	elif _dashing:
 		face_direction = _dash_direction
@@ -623,6 +650,7 @@ func _check_fall(delta: float) -> void:
 		if is_on_floor() and knockback_time <= 0.0 \
 				and Chunk.is_safe_footing(get_tree(), global_position):
 			_safe_position = global_position
+		resume_position = _safe_position
 
 	if global_position.y < KILL_HEIGHT:
 		if NetworkManager.is_host():
@@ -632,11 +660,10 @@ func _check_fall(delta: float) -> void:
 		respawn_at(_safe_position)
 
 
-## Whether this player is riding the river on a raft: carrying one, over the water (not a bridge),
-## and up at the raft's height rather than down in the channel.
+## Whether this player is riding the water on a raft: carrying one, over the river (not a bridge),
+## the lake or the sea, and up at the raft's height rather than down in the water.
 func is_rafting() -> bool:
 	return has_item(ItemDB.RAFT) and not _river.is_empty() and not _river["bridge"] \
-			and not _river.get("still", false) \
 			and global_position.y > float(_river["bank"]) - 0.4
 
 
@@ -662,7 +689,8 @@ func _pass_under_bridges() -> void:
 ## Flippers keep a body afloat in still deep water -- the lake and the sea, not the river, whose
 ## current is too strong for anyone without a raft.
 func _can_swim() -> bool:
-	return has_item(ItemDB.FLIPPERS) and not _river.is_empty() and _river.get("still", false)
+	return has_item(ItemDB.FLIPPERS) and not _river.is_empty() and _river.get("still", false) \
+			and not is_rafting()
 
 
 ## Swimming: in still deep water with flippers on, and down at (or under) its surface.
@@ -774,7 +802,7 @@ func cancel_charge() -> void:
 
 func _perform(ability: AbilityData) -> void:
 	_cooldowns[ability.id] = ability.cooldown
-	visual.play_action(ability.animation, ability.animation_speed)
+	visual.play_action(ability.animation, ability.animation_speed, ability.action_time)
 	GameSfx.play(_ability_sound(ability))
 	var aim := _aim_direction(ability)
 	_show_slash(ability, aim)
@@ -821,7 +849,7 @@ func _aim_direction(ability: AbilityData) -> Vector3:
 func _show_ability(ability_id: String, aim: Vector3) -> void:
 	var ability := AbilityDB.get_ability(StringName(ability_id))
 	if ability != null and visual != null:
-		visual.play_action(ability.animation, ability.animation_speed)
+		visual.play_action(ability.animation, ability.animation_speed, ability.action_time)
 		GameSfx.play_at(_ability_sound(ability), global_position)
 		_show_slash(ability, aim)
 
@@ -962,7 +990,10 @@ func _interact() -> void:
 func enter_dungeon(dungeon: Dungeon) -> bool:
 	if dungeon == null or is_dead or _door_guard > 0.0:
 		return false
-	_go_through_door(dungeon.entry_position())
+	## The well is a hole: going down it is a drop. Every other way in is a door, walked through.
+	var entrance := DungeonEntrance.for_dungeon(get_tree(), dungeon.dungeon_id)
+	var falls := entrance != null and entrance.kind == DungeonEntrance.Kind.WELL
+	_go_through_door(dungeon.entry_position(), falls)
 	return true
 
 
@@ -999,17 +1030,34 @@ func leave_dungeon(dungeon: Dungeon) -> bool:
 	return true
 
 
-func _go_through_door(to: Vector3) -> void:
+## `falls`: arrive from above and drop in, as down a hole. Otherwise the player arrives standing
+## on the floor under `to`, as if they had walked through.
+func _go_through_door(to: Vector3, falls: bool = false) -> void:
 	_let_go_of_rock()
 	if hook != null:
 		hook_release()
 	_dive_left = 0.0
 	GameSfx.play_at(&"door", global_position)
-	respawn_at(to)
+	var ground := Vector3.INF if falls else _ground_under(to)
+	if ground == Vector3.INF:
+		respawn_at(to)
+	else:
+		## Already standing on the floor: no fall, no landing.
+		to = ground
+		respawn_at(to - Vector3.UP * 1.5)
 	## Somewhere safe to come back to after a fall, from the very first step through.
 	_safe_position = to
 	_door_guard = DOOR_GUARD
 	_door_clear = false
+
+
+## The floor under `at`, a little above or below it, or Vector3.INF if there is none.
+func _ground_under(at: Vector3) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.5, at + Vector3.DOWN * 3.0)
+	query.collision_mask = LAYER_WORLD
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return (hit["position"] as Vector3) + Vector3.UP * 0.02 if not hit.is_empty() else Vector3.INF
 
 
 # --- reactions --------------------------------------------------------------------------------
@@ -1214,6 +1262,41 @@ func _update_animation() -> void:
 		visual.set_loop(DASH_ANIM, DASH_ANIM_SPEED)
 		return
 	visual.set_loop(archetype.run_anim if planar > 1.0 else archetype.idle_anim)
+
+
+# --- found in a chest -------------------------------------------------------------------------
+
+## On every peer: `id` has come out of `chest` into this player's hands. They take it, and hold it
+## up over their head for a moment; their own pane is told what it is.
+func receive_from_chest(id: StringName, _chest: TreasureChest) -> void:
+	if not add_item(id):
+		return
+	GameSfx.play_at(&"item", global_position)
+	_let_go_of_rock()
+	if hook != null:
+		hook_release()
+	stop_dash()
+	cancel_charge()
+	set_inventory_open(false)
+	set_wheel_open(false)
+	showcase_left = SHOWCASE_TIME
+	velocity = Vector3(0.0, velocity.y, 0.0)
+	if visual != null:
+		visual.show_overhead(ItemDB.build_model(id), SHOWCASE_TIME, ItemDB.color(id))
+	if is_local_player():
+		var lines := PackedStringArray(["You found the %s!" % ItemDB.display_name(id)])
+		if ItemDB.is_usable(id):
+			lines.append("Equip it from your inventory.")
+		announce(lines, SHOWCASE_TIME + 0.6)
+
+
+## Puts `lines` up in this player's own message box for `seconds`.
+func announce(lines: PackedStringArray, seconds: float) -> void:
+	announced.emit(lines, seconds)
+
+
+func is_showcasing() -> bool:
+	return showcase_left > 0.0
 
 
 # --- gear -------------------------------------------------------------------------------------
@@ -1656,6 +1739,7 @@ func save_state() -> Dictionary:
 		"gear": held, "hotkeys": keys, "max_health": max_health, "armor_level": armor_level,
 		"sword_level": weapon_level, "shield_level": off_hand_level,
 		"bugs": bugs, "gold_collected": gold_collected,
+		"position": resume_position, "view": resume_view,
 	}
 
 
@@ -1691,6 +1775,33 @@ func restore_state(state: Dictionary) -> void:
 	set_off_hand_level(int(state.get("shield_level", 0)))
 	health_changed.emit(health, max_health)
 	gear_changed.emit()
+	_restore_place(state)
+
+
+## Puts a saved hero back where they last stood, with their camera as it was. Skipped for a save
+## from before positions were kept, or a spot no longer on the map or in a dungeon -- they start
+## in town as a new hero does.
+func _restore_place(state: Dictionary) -> void:
+	var at: Variant = state.get("position", null)
+	if at is Vector3 and is_inside_tree() and is_resumable(get_tree(), at):
+		global_position = (at as Vector3) + Vector3.UP * 0.5
+		reset_physics_interpolation()
+		velocity = Vector3.ZERO
+		knockback_time = 0.0
+		_safe_position = at
+		resume_position = at
+	var view: Variant = state.get("view", null)
+	if view is Vector3 and (view as Vector3).z >= 0.0:
+		resume_view = view
+		camera_yaw = (view as Vector3).x
+		view_restored.emit(view)
+
+
+## Whether a saved spot can be returned to: on the map or in a dungeon, and above the kill floor.
+static func is_resumable(tree: SceneTree, at: Vector3) -> bool:
+	if not at.is_finite() or at.y < KILL_HEIGHT + 1.0:
+		return false
+	return Chunk.containing(tree, at) != null or Dungeon.containing(tree, at) != null
 
 
 ## Whether something at `from_position` is inside the arc the shield covers.

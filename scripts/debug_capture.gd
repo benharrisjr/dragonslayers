@@ -55,6 +55,12 @@ var _wind_told: bool = false
 var sun_view: bool = false
 ## `--capture-gems`: one gem of each value lying in a row in front of the first player, close up.
 var gems: bool = false
+## `--capture-found=<item>`: the first player takes that item out of a chest a moment before the
+## photograph, and is caught holding it up, with the camera in close and the message showing.
+## `--capture-found-at=<seconds>` is how long before the photograph (default 1.6).
+var found_item: String = ""
+var found_at: float = 1.6
+var _found_done: bool = false
 var _gems_laid: bool = false
 var cave: bool = false
 var cave_view: String = ""
@@ -213,6 +219,10 @@ func _process(delta: float) -> void:
 					eye.is_position_behind(eye.global_position + toward * 100.0), flare != null,
 					flare.visible if flare else false,
 					flare.material_override.get_shader_parameter("strength") if flare else 0.0])
+	if found_item != "" and not _found_done and _elapsed > delay - found_at:
+		_found_done = true
+		var finder := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+		finder.receive_from_chest(StringName(found_item), null)
 	if gems and not _gems_laid and _elapsed > delay - 1.5:
 		_gems_laid = true
 		_lay_gems()

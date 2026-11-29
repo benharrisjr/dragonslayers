@@ -3351,15 +3351,16 @@ func _test_river() -> void:
 	_check("a bridge is walked, not rafted", not hero.is_rafting() and not hero.is_swept())
 	hero.remove_item(ItemDB.RAFT)
 	_check("dropping the raft takes the footing with it", hero.collision_mask & Combatant.LAYER_WATER == 0)
-	## The lake's and the sea's deep water answer the same way, but are never rafted.
+	## The lake's and the sea's deep water answer the same way, and are rafted on too.
 	hero._river = {"surface": 0.45, "bank": 0.45, "flow": Vector3.ZERO, "bridge": false, "still": true}
 	hero.global_position.y = 0.2
 	_check("at the surface of deep still water you are not yet in", not hero.is_swept())
 	hero.global_position.y = -0.5
 	_check("sunk into it, you have gone in", hero.is_swept())
 	hero.add_item(ItemDB.RAFT)
-	hero.global_position.y = 0.45
-	_check("and a raft does not float on still water", not hero.is_rafting())
+	hero.global_position.y = 0.45 + Chunk.RAFT_RIDE
+	_check("and a raft floats on still water: the sea and the lake",
+			hero.is_rafting() and not hero.is_swept())
 	hero.remove_item(ItemDB.RAFT)
 	PlayerRegistry.roster.erase(pid)
 	PlayerRegistry.despawn(pid)
@@ -3416,7 +3417,12 @@ func _test_saved_worlds() -> void:
 	hero.add_item(ItemDB.HEART)
 	hero.add_item(ItemDB.ARMOR)
 	hero.bugs = 7
+	hero.resume_position = Vector3(40.0, 3.0, 60.0)
+	hero.resume_view = Vector3(1.2, 30.0, float(PlayerCamera.Preset.BEHIND))
 	var state := hero.save_state()
+	_check("a saved hero keeps where they stood and how their camera was turned",
+			state.get("position") == Vector3(40.0, 3.0, 60.0)
+			and state.get("view") == Vector3(1.2, 30.0, float(PlayerCamera.Preset.BEHIND)))
 	var hearts := hero.max_health
 	hero.queue_free()
 	PlayerRegistry.despawn(pid)
@@ -3433,6 +3439,24 @@ func _test_saved_worlds() -> void:
 	_check("their heart containers count once, not twice",
 			again.max_health == hearts and again.health == hearts, "%d vs %d" % [again.max_health, hearts])
 	_check("and their armour and bugs", again.armor_level == 1 and again.bugs == 7)
+	_check("and their camera, turned as it was",
+			again.resume_view == hero.resume_view and is_equal_approx(again.camera_yaw, 1.2))
+	var rig := PlayerCamera.new()
+	add_child(rig)
+	rig.setup(again, 0)
+	_check("a camera built after the restore picks the saved view up",
+			is_equal_approx(rig.yaw, 1.2) and is_equal_approx(rig.pitch, 30.0)
+			and rig.preset == PlayerCamera.Preset.BEHIND, "%.2f %.1f" % [rig.yaw, rig.pitch])
+	rig.restore_view(Vector3(-0.5, 200.0, float(PlayerCamera.Preset.OVERHEAD)))
+	_check("and a later one, with the tilt kept in range",
+			is_equal_approx(rig.yaw, -0.5) and rig.pitch == PlayerCamera.MAX_PITCH
+			and rig.preset == PlayerCamera.Preset.OVERHEAD)
+	rig.free()
+	var stood := again.global_position
+	again.restore_state({"position": Vector3(0.0, Combatant.KILL_HEIGHT - 10.0, 0.0)})
+	_check("a saved spot off the map or below it is not returned to",
+			again.global_position == stood
+			and not PlayerCharacter.is_resumable(get_tree(), Vector3(-9999.0, 5.0, -9999.0)))
 	again.restore_state({"gear": ["sword", "no_such_item"], "hotkeys": ["no_such_item", "", ""]})
 	_check("items the game no longer has are skipped, and starting gear is kept",
 			again.gear == ([ItemDB.SWORD, ItemDB.SHIELD] as Array[StringName])
@@ -3450,6 +3474,42 @@ func _test_saved_worlds() -> void:
 	chest.set_open_quietly()
 	_check("a chest can be shown open without spilling loot", chest.is_open and spilled[0] == 0)
 	chest.queue_free()
+
+	## A chest with an item in it: the item goes to whoever opens it, if they can take it. If they
+	## already have one, the chest only shows it to them and shuts on it.
+	var finder_pid := PlayerRegistry.make_pid(1, 3)
+	PlayerRegistry.add_entry(finder_pid, &"knight")
+	var finder := PlayerCharacter.new()
+	Combatant.setup_body(finder, 0.42, 1.6)
+	add_child(finder)
+	finder.configure(finder_pid, ArchetypeDB.get_archetype(&"knight"))
+	finder.global_position = Vector3(-700.0, 4.0, -700.0)
+	var gear_chest := TreasureChest.new()
+	add_child(gear_chest)
+	gear_chest.item_id = ItemDB.LANTERN
+	gear_chest.setup(true, 0)
+	var small_chest := TreasureChest.new()
+	add_child(small_chest)
+	small_chest.setup(false, 20)
+	_check("a chest holding an item is bigger than one holding gems",
+			gear_chest._model.scale.x * 2.1 > small_chest._model.scale.x * 1.6 * 1.2)
+	finder.add_item(ItemDB.LANTERN)
+	gear_chest._request_open(finder_pid)
+	_check("someone who already has the item is only shown it: the chest stays shut with it inside",
+			not gear_chest.is_open and gear_chest._showing and gear_chest.item_id == ItemDB.LANTERN)
+	gear_chest._showing = false
+	finder.remove_item(ItemDB.LANTERN)
+	var told: Array = []
+	finder.announced.connect(func(lines: PackedStringArray, _s: float) -> void: told.append(lines))
+	gear_chest._request_open(finder_pid)
+	_check("someone who can take it is handed it, and holds it up",
+			gear_chest.is_open and finder.has_item(ItemDB.LANTERN) and finder.is_showcasing()
+			and finder.visual.is_holding_up())
+	gear_chest.queue_free()
+	small_chest.queue_free()
+	finder.queue_free()
+	PlayerRegistry.roster.erase(finder_pid)
+	PlayerRegistry.despawn(finder_pid)
 
 	## The character select: one seat per hero in a world, any heroes when joining someone.
 	var lobby := LobbyScreen.new()
@@ -4890,10 +4950,12 @@ func _test_rooms_and_keys() -> void:
 		for link in dungeon.links:
 			if float(link["width"]) < 1.5:
 				narrow += 1
-		## And none smaller than the view at its nearest, so that each fills the screen.
+		## And no room too small to fight in.
 		var small := 0
-		for area in dungeon.areas:
-			if area.size.x < PlayerCamera.ROOM_LEAST.x or area.size.y < PlayerCamera.ROOM_LEAST.y:
+		for which in dungeon.areas.size():
+			var area := dungeon.areas[which]
+			if not dungeon.halls[which] and (area.size.x < PlayerCamera.ROOM_LEAST.x
+					or area.size.y < PlayerCamera.ROOM_LEAST.y):
 				small += 1
 		if dungeon.areas.size() != floors or reach.size() != floors or narrow > 0 \
 				or dungeon.links.size() < floors - 1 or small > 0:
@@ -4990,9 +5052,16 @@ func _test_effects() -> void:
 	add_child(patch)
 	patch.ignite(Vector3(0.0, -500.0, 0.0), 2.0)
 	var flames := patch.find_children("*", "CPUParticles3D", true, false).size()
-	_check("a patch of fire has a flame in the middle and a ring round it",
-			flames == maxi(3, roundi(2.0 * FirePatch.FLAMES_PER_METRE)) + 1,
-			"%d flames" % flames)
+	var expected := 0
+	for per_metre: float in FirePatch.FLAMES_PER_METRE:
+		expected += maxi(1, roundi(2.0 * per_metre))
+	var widths := {}
+	for part in patch.find_children("*", "CPUParticles3D", true, false):
+		widths[snappedf(((part as CPUParticles3D).mesh as QuadMesh).size.x, 0.01)] = true
+	_check("a patch of fire is a heap of flames of every size, with no disc under it",
+			flames == expected and widths.size() == FirePatch.FLAME_SIZES.size()
+			and patch.find_children("*", "MeshInstance3D", false, false).is_empty(),
+			"%d flames, %d sizes" % [flames, widths.size()])
 	patch._process(FirePatch.LIFETIME - FirePatch.DYING + 0.01)
 	var still := 0
 	for part in patch.find_children("*", "CPUParticles3D", true, false):
@@ -5000,6 +5069,16 @@ func _test_effects() -> void:
 			still += 1
 	_check("a patch's flames die down before it goes out", still == 0, "%d still catching" % still)
 	patch.free()
+
+	var lantern_patch := FirePatch.new()
+	add_child(lantern_patch)
+	lantern_patch.ignite(Vector3(0.0, -500.0, 0.0), PlayerCharacter.LANTERN_RADIUS,
+			Combatant.Faction.MONSTER, true, 999)
+	var lantern_flames := lantern_patch.find_children("*", "CPUParticles3D", true, false).size()
+	_check("a lantern drops a single flame with no disc under it",
+			lantern_flames == 1 and lantern_patch.find_children("*", "MeshInstance3D", false, false).is_empty(),
+			"%d flames" % lantern_flames)
+	lantern_patch.free()
 
 	var stream := FlameStream.new()
 	add_child(stream)

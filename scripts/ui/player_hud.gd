@@ -29,6 +29,11 @@ var _target_label: Label
 var _key_label: Label
 var _keys_shown: int = -1
 var _dungeon_map: DungeonMap
+## The message box along the bottom of the pane (PlayerCharacter.announce), what it says, and
+## its fade.
+var _message: PanelContainer
+var _message_lines: VBoxContainer
+var _message_tween: Tween
 
 
 func setup(target_player: PlayerCharacter) -> void:
@@ -43,6 +48,7 @@ func setup(target_player: PlayerCharacter) -> void:
 	SaveManager.keybinds_changed.connect(_refresh_gear)
 	player.targeting.target_changed.connect(_on_target_changed)
 	player.gem_collected.connect(_on_gem_collected)
+	player.announced.connect(_on_announced)
 	_on_health_changed(player.health, player.max_health)
 	_refresh_gear()
 	_on_target_changed(null)
@@ -124,6 +130,8 @@ func _build() -> void:
 	add_child(_dungeon_map)
 	_dungeon_map.setup(player)
 
+	_build_message()
+
 	## Target name sits at the top centre of the pane rather than with the rest, because it
 	## describes something out in the world instead of something about you.
 	_target_label = _make_label("", 14, Color(1.0, 0.6, 0.55))
@@ -166,6 +174,54 @@ func _build_equipped() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(label)
 		_slots.append({"frame": frame, "icon": icon, "label": label})
+
+
+## A dark box with a gold rule along the bottom of the pane, hidden until there is something to
+## say -- like the text box of an old adventure game.
+func _build_message() -> void:
+	_message = PanelContainer.new()
+	_message.name = "Message"
+	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_message.offset_bottom = -24
+	_message.custom_minimum_size = Vector2(420, 0)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.05, 0.06, 0.08, 0.88)
+	box.border_color = ShopPanel.GOLD.darkened(0.2)
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(6)
+	box.content_margin_left = 22
+	box.content_margin_right = 22
+	box.content_margin_top = 12
+	box.content_margin_bottom = 12
+	_message.add_theme_stylebox_override("panel", box)
+	_message_lines = VBoxContainer.new()
+	_message_lines.add_theme_constant_override("separation", 4)
+	_message_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_message.add_child(_message_lines)
+	_message.visible = false
+	add_child(_message)
+
+
+func _on_announced(lines: PackedStringArray, seconds: float) -> void:
+	for child in _message_lines.get_children():
+		child.queue_free()
+	for index in lines.size():
+		var label := _make_label(lines[index], 22 if index == 0 else 17,
+				Color.WHITE if index == 0 else ShopPanel.GOLD)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_message_lines.add_child(label)
+	if _message_tween != null:
+		_message_tween.kill()
+	_message.visible = true
+	_message.modulate.a = 0.0
+	_message_tween = create_tween()
+	_message_tween.tween_property(_message, "modulate:a", 1.0, 0.2)
+	_message_tween.tween_interval(maxf(seconds - 0.5, 0.2))
+	_message_tween.tween_property(_message, "modulate:a", 0.0, 0.3)
+	_message_tween.tween_callback(func() -> void: _message.visible = false)
 
 
 func _make_label(text: String, size: int, color: Color) -> Label:

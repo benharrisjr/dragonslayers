@@ -38,6 +38,18 @@ var _carrier: PlayerCharacter
 var _carrier_tool: StringName = &""
 ## How close a passing boomerang or hook has to come to snatch it.
 const SNATCH_RADIUS := 1.0
+## A gem or heart is set down on the ground at its position: its lowest point hangs this far
+## above it, so the bob never sinks it into the turf.
+const GROUND_CLEARANCE := 0.12
+## Flung out (a chest spilling open): how long the arc takes, and how high it goes over the
+## straight line from where it leaves to where it lands.
+const FLIGHT_TIME := 0.55
+const FLIGHT_ARC := 1.6
+
+## While flung: where from, where to, and how far through the arc (1 landed).
+var _launch_from: Vector3
+var _landing: Vector3
+var _flight: float = 1.0
 
 
 func setup(pickup_kind: Kind, value: int, position: Vector3) -> void:
@@ -57,7 +69,9 @@ func _process(delta: float) -> void:
 	if _collected:
 		return
 	_time += delta
-	if _carrier_tool != &"":
+	if _flight < 1.0:
+		_fly(delta)
+	elif _carrier_tool != &"":
 		_follow_carrier()
 	else:
 		position.y = _base_height + sin(_time * 3.0) * BOB_HEIGHT + BOB_HEIGHT
@@ -73,7 +87,7 @@ func _process(delta: float) -> void:
 	## player moving 7 m/s, but a screen full of loot each walking the player list every frame is
 	## a cost that shows up as a hitch after a big fight.
 	_check_timer -= delta
-	if _check_timer > 0.0:
+	if _check_timer > 0.0 or _flight < 1.0:
 		return
 	_check_timer = COLLECT_INTERVAL
 	for body in PlayerRegistry.living_bodies():
@@ -112,6 +126,26 @@ func _net_collected(player_path: NodePath) -> void:
 				player.add_gold(amount)
 				GameSfx.play_at(&"squeak", global_position)
 	queue_free()
+
+
+## Flings it from `from` along an arc to where it was set up to lie, on every peer. It cannot be
+## collected until it lands, so loot spilling from a chest is not scooped up inside the chest.
+func launch(from: Vector3) -> void:
+	_landing = global_position
+	_launch_from = from
+	_flight = 0.0
+	global_position = from
+
+
+func _fly(delta: float) -> void:
+	_flight = minf(_flight + delta / FLIGHT_TIME, 1.0)
+	var along := _launch_from.lerp(_landing, _flight)
+	along.y += sin(_flight * PI) * FLIGHT_ARC
+	global_position = along
+	if _flight >= 1.0:
+		global_position = _landing
+		## The bob starts from the ground, as if it had just been set down there.
+		_time = 0.0
 
 
 func is_carried() -> bool:
@@ -214,7 +248,9 @@ func _build_visual() -> void:
 		add_child(halo)
 		return
 	if kind == Kind.GOLD:
-		var gem := Gem.build(amount)
+		var gem := Gem.build(amount) as MeshInstance3D
+		## Built round its middle; stood on its lowest point instead, just clear of the ground.
+		gem.position.y = -gem.get_aabb().position.y * gem.scale.y + GROUND_CLEARANCE
 		add_child(gem)
 		return
 	var heart := SphereMesh.new()
@@ -231,4 +267,5 @@ func _build_visual() -> void:
 	heart.material = material
 	var instance := MeshInstance3D.new()
 	instance.mesh = heart
+	instance.position.y = heart.radius + GROUND_CLEARANCE
 	add_child(instance)

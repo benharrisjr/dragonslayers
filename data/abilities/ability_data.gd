@@ -52,6 +52,9 @@ enum Shape {
 @export_group("Presentation")
 @export var animation: String = "melee/Melee_1H_Attack_Chop"
 @export var animation_speed: float = 1.4
+## Seconds the attack holds the body before it is free again, when that is shorter than its clip:
+## 0 plays the clip through. For a long clip whose moment comes early (the mage's summon).
+@export var action_time: float = 0.0
 @export var vfx_color: Color = Color(1, 1, 1)
 
 

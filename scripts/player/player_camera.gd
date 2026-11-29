@@ -45,27 +45,13 @@ const COLLISION_MARGIN := 0.45
 ## Metres per second the camera backs out to its full distance once nothing is in the way.
 const RELEASE_SPEED := 14.0
 
-## In a dungeon the view is not the player's to turn: it looks down from the south, north up,
-## and keeps to the room its player is in -- as much of the room as fits, never past its walls
-## (everything beyond them is blacked out, see _place_mask), scrolling with the player through a
-## room bigger than the screen. A small room is looked at from nearer, between these distances,
-## so that it fills the screen both ways; the dungeons' rooms and halls are all at least what a
-## 16:9 pane takes in from the nearest (tools/resize_dungeons.py keeps them so), and a wider
-## pane -- two players, one above the other -- goes nearer still, to see no further across.
-## Going through a doorway slides the view over to the next room in this many seconds.
-const DUNGEON_PITCH := 72.0
-const DUNGEON_NEAR := 10.0
-const DUNGEON_ASPECT := 16.0 / 9.0
-## The least floor a room or hall of a dungeon has, across and deep, to fill that pane from
-## DUNGEON_NEAR (view_reach, less the walls shown round it). tools/resize_dungeons.py stretches
-## the scenes to it, and has the same numbers.
-const ROOM_LEAST := Vector2(26.0, 12.0)
-const DUNGEON_FAR := 17.0
-const SLIDE_TIME := 0.55
-## How much of what lies round a room's floor stays in view: its walls, and the face of the far
-## one, which stands up into the picture.
-const ROOM_MARGIN := 1.0
-const ROOM_MARGIN_NORTH := 2.4
+## In a dungeon the view turns and tilts just as it does up on the map, and keeps to the room
+## its player is in: everything outside that room (and the one the camera itself is in, going
+## through a doorway) is under a black sheet laid just over the wall tops (_place_mask), so the
+## other rooms stay dark and the walls stand against nothing. The rooms are smaller than what the
+## overhead view takes in, so their walls are on the screen; the least of them is this, across
+## and deep (tools/resize_dungeons.py has the same numbers).
+const ROOM_LEAST := Vector2(12.0, 10.0)
 ## How far above the floor the blackout lies: just over the tops of the walls.
 const MASK_HEIGHT := DungeonKit.WALL_SHOWN + 0.12
 const MASK_REACH := 400.0
@@ -92,20 +78,19 @@ var _dungeon: Dungeon
 ## How far the view has turned to a shop's shelves (0 to 1), where that view is and what it is of.
 const BROWSE_TIME := 0.45
 var _browse := 0.0
+## Comes in close while the player holds up something found in a chest (is_showcasing): how far
+## in (0 to 1), and how long the move takes either way.
+const SHOWCASE_BLEND := 0.5
+## The close view: this far out in front of the player, this high, looking at this height on them.
+const SHOWCASE_DISTANCE := 4.6
+const SHOWCASE_HEIGHT := 2.3
+const SHOWCASE_LOOK := 1.35
+var _showcase := 0.0
 var _browse_view := Transform3D.IDENTITY
 var _browse_target := Vector3.ZERO
 var _area: int = -1
-## The view by hand, kept while in a dungeon and put back on the way out.
-var _free_yaw := 0.0
-var _free_pitch := OVERHEAD_PITCH
-## Where the locked view is looking and from how far; and, while it slides to the next room,
-## where it started from and how far along it is (1 when not sliding).
-var _room_focus := Vector3.ZERO
-var _room_distance := DUNGEON_FAR
-var _slide := 1.0
-var _slide_focus := Vector3.ZERO
-var _slide_distance := DUNGEON_FAR
-var _slide_area: int = -1
+## The area the camera itself is over, which shows as well while the two differ.
+var _eye_area: int = -1
 ## Four black sheets round the room, on this slot's own layer so only this camera sees them.
 var _mask: Array[MeshInstance3D] = []
 var _slot: int = 0
@@ -146,6 +131,9 @@ func setup(target: PlayerCharacter, slot: int) -> void:
 
 	if player != null:
 		_smoothed_focus = player.global_position
+		player.view_restored.connect(restore_view)
+		if player.resume_view.z >= 0.0:
+			restore_view(player.resume_view)
 	_apply()
 
 
@@ -154,13 +142,8 @@ func _process(delta: float) -> void:
 		return
 	_frame_delta = delta
 	_update_underground()
-	## Holding the wheel button hands the camera's stick (and Z / C) to the gear wheel. Down in
-	## a dungeon nothing turns it.
-	if _dungeon != null:
-		_snapping = false
-		yaw = 0.0
-		pitch = DUNGEON_PITCH
-	elif _input != null and not player.wheel_open and not _input.wheel_held():
+	## Holding the wheel button hands the camera's stick (and Z / C) to the gear wheel.
+	if _input != null and not player.wheel_open and not _input.wheel_held():
 		if _input.camera_snap_pressed():
 			snap_to(Preset.BEHIND if preset == Preset.OVERHEAD else Preset.OVERHEAD)
 		var turn := _input.camera_turn()
@@ -171,6 +154,8 @@ func _process(delta: float) -> void:
 	## The player reads its movement basis from here, so pushing "up" always means "away from
 	## the camera" no matter which way this pane happens to be facing.
 	player.camera_yaw = yaw
+	## And what a saved world remembers of this view.
+	player.resume_view = Vector3(yaw, pitch, float(preset))
 
 	var wanted_framing := 1.0 if _in_boss_arena() else 0.0
 	_boss_framing = move_toward(_boss_framing, wanted_framing, delta / FRAMING_BLEND)
@@ -187,11 +172,11 @@ func _process(delta: float) -> void:
 		_pulled_distance = -1.0
 	else:
 		_smoothed_focus = _smoothed_focus.lerp(focus, 1.0 - exp(-FOLLOW_SHARPNESS * delta))
+	_apply()
 	if _dungeon != null:
-		_apply_locked(delta)
-	else:
-		_apply()
+		_keep_to_room()
 	_browse_shop(delta)
+	_close_in(delta)
 	_focus()
 
 
@@ -209,6 +194,24 @@ func _browse_shop(delta: float) -> void:
 	if _browse > 0.0:
 		camera.global_transform = camera.global_transform.interpolate_with(_browse_view,
 				smoothstep(0.0, 1.0, _browse))
+
+
+## Holding up a find: the view swings round in front of the player and comes in close, from the
+## side it was already on (the player has turned to face it), and goes back afterwards.
+func _close_in(delta: float) -> void:
+	_showcase = move_toward(_showcase, 1.0 if player.is_showcasing() else 0.0, delta / SHOWCASE_BLEND)
+	if _showcase <= 0.0:
+		return
+	var body := player.get_global_transform_interpolated().origin
+	var toward := Basis(Vector3.UP, yaw) * Vector3.BACK
+	var eye := body + toward * SHOWCASE_DISTANCE + Vector3.UP * SHOWCASE_HEIGHT
+	## The eye moves in and the aim stays on the player all the way, rather than the two views
+	## being blended -- which halfway looks out over the player's head.
+	var amount := smoothstep(0.0, 1.0, _showcase)
+	var moved := camera.global_position.lerp(eye, amount)
+	var aim := body + Vector3.UP * lerpf(HEIGHT_OFFSET, SHOWCASE_LOOK, amount)
+	if moved.distance_to(aim) > 0.1:
+		camera.global_transform = Transform3D.IDENTITY.translated(moved).looking_at(aim)
 
 
 ## Focuses the depth of field on the player (how far in front of the camera they are), and sets
@@ -241,16 +244,10 @@ func _focus() -> void:
 func _update_underground() -> void:
 	var dungeon := Dungeon.containing(get_tree(), player.global_position)
 	if dungeon != _dungeon:
-		if _dungeon == null:
-			_free_yaw = yaw
-			_free_pitch = pitch
-		elif dungeon == null:
-			yaw = _free_yaw
-			pitch = _free_pitch
-			_pulled_distance = -1.0
 		_dungeon = dungeon
-		## Through a door from outside is a cut, not a slide.
+		_pulled_distance = -1.0
 		_area = -1
+		_eye_area = -1
 		for sheet in _mask:
 			sheet.visible = dungeon != null
 	var underground := dungeon != null
@@ -272,107 +269,39 @@ func _update_underground() -> void:
 		camera.cull_mask = (camera.cull_mask | WorldBoundary.SEA_LAYER) & ~DayNight.DUNGEON_LAYER
 
 
-# --- the locked view of a dungeon --------------------------------------------------------------
+# --- the room a dungeon's view keeps to -------------------------------------------------------
 
-## The ground the view takes in, looking down DUNGEON_PITCH from the south at `distance`, round
-## the point on the floor under what it looks at: x is how far it reaches north (a negative z),
-## y how far south, z half its width at the far edge, where it is widest.
-func view_reach(distance: float) -> Vector3:
-	var tilt := deg_to_rad(DUNGEON_PITCH)
-	var eye := Vector3(0, sin(tilt), cos(tilt)) * distance + Vector3.UP * HEIGHT_OFFSET
-	var ahead := Vector3(0, -sin(tilt), -cos(tilt))
-	var up := Vector3(0, cos(tilt), -sin(tilt))
-	var half := tan(deg_to_rad(camera.fov) * 0.5)
-	var pane := Vector2(get_viewport().get_visible_rect().size) if is_inside_tree() else Vector2(16, 9)
-	var aspect := pane.x / maxf(pane.y, 1.0)
-	var far := ahead + up * half + Vector3.RIGHT * half * aspect
-	var near := ahead - up * half
-	var far_at := eye + far * (-eye.y / far.y)
-	var near_at := eye + near * (-eye.y / near.y)
-	return Vector3(far_at.z, near_at.z, far_at.x)
-
-
-## What of the dungeon is to be seen round area `index`: its floor and the walls about it, in
-## the dungeon's own space.
-func _room_rect(index: int) -> Rect2:
-	var rect := _dungeon.areas[index].grow(_dungeon.wall_reach)
-	return rect.grow_individual(ROOM_MARGIN, ROOM_MARGIN_NORTH, ROOM_MARGIN, ROOM_MARGIN)
-
-
-## How far off to look at a room from: as far as it can be with the room still filling the
-## screen from side to side and from top to bottom, within DUNGEON_NEAR and DUNGEON_FAR.
-func room_distance(rect: Rect2) -> float:
-	var pane := Vector2(get_viewport().get_visible_rect().size) if is_inside_tree() else Vector2(16, 9)
-	var nearest := DUNGEON_NEAR * minf(1.0, DUNGEON_ASPECT / (pane.x / maxf(pane.y, 1.0)))
-	var low := 2.0
-	var high := 60.0
-	for step in 14:
-		var middle := (low + high) * 0.5
-		var reach := view_reach(middle)
-		## Still inside the room both ways: it can back off further.
-		if reach.z * 2.0 < rect.size.x and reach.y - reach.x < rect.size.y:
-			low = middle
-		else:
-			high = middle
-	return clampf(low, nearest, DUNGEON_FAR)
-
-
-## Where to look, for a player at `focus`, so that the view stays inside `rect` (in the
-## dungeon's space): following them where the room is bigger than the view, and on the room's
-## middle where it is smaller.
-func room_focus(focus: Vector3, rect: Rect2, distance: float) -> Vector3:
-	var origin := _dungeon.global_position
-	var reach := view_reach(distance)
-	var out := Vector3(focus.x, origin.y + HEIGHT_OFFSET, focus.z)
-	var west := origin.x + rect.position.x + reach.z
-	var east := origin.x + rect.end.x - reach.z
-	out.x = clampf(out.x, west, east) if west <= east else (west + east) * 0.5
-	var north := origin.z + rect.position.y - reach.x
-	var south := origin.z + rect.end.y - reach.y
-	out.z = clampf(out.z, north, south) if north <= south else (north + south) * 0.5
-	return out
-
-
-func _apply_locked(delta: float) -> void:
+## Blacks out all but the room the player is in, and the one the camera is over if that is
+## another (stepping through a doorway, the view still looks back across the last room).
+func _keep_to_room() -> void:
 	if _dungeon.areas.is_empty():
-		_apply()
+		for sheet in _mask:
+			sheet.visible = false
 		return
-	var area := _dungeon.area_at(player.global_position, _area)
-	var cut := _area < 0
-	if area != _area:
-		## Into the next room: the view slides over from where it is.
-		_slide_area = _area
-		_slide = 0.0
-		_slide_focus = _room_focus
-		_slide_distance = _room_distance
-		_area = area
-		_dungeon.visited[area] = true
-	var rect := _room_rect(_area)
-	var distance := room_distance(rect)
-	var goal := room_focus(_smoothed_focus, rect, distance)
-	if cut:
-		_slide = 1.0
-	if _slide < 1.0:
-		_slide = minf(_slide + delta / SLIDE_TIME, 1.0)
-		var eased := smoothstep(0.0, 1.0, _slide)
-		_room_focus = _slide_focus.lerp(goal, eased)
-		_room_distance = lerpf(_slide_distance, distance, eased)
-	else:
-		_room_focus = goal
-		_room_distance = distance
-	var tilt := deg_to_rad(DUNGEON_PITCH)
-	camera.global_position = _room_focus + Vector3(0, sin(tilt), cos(tilt)) * _room_distance
-	camera.look_at(_room_focus, Vector3.UP)
-	## While sliding, both rooms show.
+	_area = _dungeon.area_at(player.global_position, _area)
+	_dungeon.visited[_area] = true
+	var eye := _dungeon.area_at(camera.global_position, _eye_area if _eye_area >= 0 else _area)
+	_eye_area = eye
 	var shown := _dungeon.areas[_area].grow(_dungeon.wall_reach)
-	if _slide < 1.0 and _slide_area >= 0:
-		shown = shown.merge(_dungeon.areas[_slide_area].grow(_dungeon.wall_reach))
+	if eye >= 0 and eye != _area and _joined(eye, _area) and _dungeon.areas[eye] \
+			.grow(_dungeon.wall_reach + 0.7).has_point(_flat_in(_dungeon, camera.global_position)):
+		shown = shown.merge(_dungeon.areas[eye].grow(_dungeon.wall_reach))
 	_place_mask(shown)
 
 
-## Whether the view is on its way from one room to the next.
-func is_sliding() -> bool:
-	return _dungeon != null and _slide < 1.0
+## Whether there is a doorway between two areas: a room on the far side of a wall stays dark,
+## even with the camera over it.
+func _joined(one: int, two: int) -> bool:
+	for link in _dungeon.links:
+		if (link["a"] == one and link["b"] == two) or (link["a"] == two and link["b"] == one):
+			return true
+	return false
+
+
+## Where `at` is in `dungeon`'s floor plan (x, z of its own space).
+static func _flat_in(dungeon: Dungeon, at: Vector3) -> Vector2:
+	var local := dungeon.to_local(at)
+	return Vector2(local.x, local.z)
 
 
 ## Lays the four black sheets round `rect` (in the dungeon's space), just above the tops of its
@@ -384,6 +313,9 @@ func _place_mask(rect: Rect2) -> void:
 		black.albedo_color = Color.BLACK
 		black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		black.disable_fog = true
+		## Seen from under it as well: a view tilted low, from inside the room, looks out
+		## under the sheet at the dark over the walls rather than at the next room.
+		black.cull_mode = BaseMaterial3D.CULL_DISABLED
 		for index in 4:
 			var plane := PlaneMesh.new()
 			plane.size = Vector2.ONE
@@ -504,6 +436,18 @@ func _turn(by_yaw: float, by_pitch: float) -> void:
 	_snapping = false
 	yaw += by_yaw
 	pitch = clampf(pitch + by_pitch, MIN_PITCH, MAX_PITCH)
+
+
+## Puts the view back as a saved world remembers it: `view` is turn, tilt (degrees) and preset.
+## A cut, not a swing -- the player has just been put back where they stood.
+func restore_view(view: Vector3) -> void:
+	_snapping = false
+	preset = Preset.BEHIND if int(view.z) == Preset.BEHIND else Preset.OVERHEAD
+	yaw = view.x
+	pitch = clampf(view.y, MIN_PITCH, MAX_PITCH)
+	_pulled_distance = -1.0
+	if player != null:
+		_smoothed_focus = player.global_position + Vector3.UP * HEIGHT_OFFSET
 
 
 ## Free-look from a right-button drag. Horizontal movement does exactly what Z and C do, so the

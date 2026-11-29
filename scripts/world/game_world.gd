@@ -892,6 +892,12 @@ func _add_player_sync(player: PlayerCharacter) -> void:
 		config.add_property(NodePath(property))
 		config.property_set_replication_mode(NodePath(property),
 				SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	## Where they would be put back next session and how their camera sits, so the host (which
+	## writes the save) knows it for every player, not only its own. Rarely changes.
+	for property in [".:resume_position", ".:resume_view"]:
+		config.add_property(NodePath(property))
+		config.property_set_replication_mode(NodePath(property),
+				SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
 	var sync := MultiplayerSynchronizer.new()
 	sync.name = "Sync"
 	sync.replication_config = config

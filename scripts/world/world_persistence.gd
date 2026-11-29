@@ -5,9 +5,10 @@ extends RefCounted
 ## save, `apply_world` lays a save over a world freshly built from its seed. Host only -- a
 ## client never holds a save; it is caught up by GameWorld's catch-up calls instead.
 ##
-## What carries over is progress, not the moment: opened chests, the party's gold, gear left on
-## the ground, and each hero's kit. Skeletons, scenery and loose coins come back fresh from the
-## seed, and everyone starts the next session in town.
+## What carries over is progress: opened chests, the party's gold, gear left on the ground, and
+## each hero's kit, along with where they last stood and how their camera was turned (so they
+## pick up the next session where they left off). Skeletons, scenery and loose coins come back
+## fresh from the seed.
 
 
 static func capture(world: GameWorld, save: WorldSave) -> void:

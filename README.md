@@ -614,21 +614,17 @@ of unseen lamps over every room and hall (`Dungeon._light_up`, the `LAMP_*` cons
 
 **Rooms, the view, doors and keys.** Every floor box is an *area* -- a room or a hall
 (`Dungeon.areas`) -- and where two meet with no wall between is a doorway (`Dungeon.links`,
-worked out in `_plan`). Down there the camera is not the player's to turn
-(`PlayerCamera._apply_locked`): it looks down from the south, north up, at the area its player
-is in, scrolling with them through a room bigger than the screen and never past its walls, and
-from as far off as it can be with the room still filling the screen both ways. Every room and
-hall of the eight dungeons is at least 26 m across and 12 m deep (`PlayerCamera.ROOM_LEAST`),
-which is what a 16:9 pane takes in from the nearest the view goes, so none shows black beside
-it; a wider pane (two players, one above the other) goes nearer, to see no further across.
-`tools/resize_dungeons.py` stretches a scene to that size -- floors, walls, pillars and markers
-together, doorways kept as wide as they were -- and leaves alone one that is big enough
-already: run it on a scene after adding a room or hall smaller than that. Four black sheets just
-over the wall tops, on the pane's own render layer, hide everything outside the room
-(`_place_mask`). Walking through a doorway slides the view across to the next area in about
-half a second, as in a top-down Zelda; the player is not frozen while it does. The same goes
-for the cliff rooms and the house, which are one area each and smaller than the view, so
-those still show black round them.
+worked out in `_plan`). Down there the camera turns and tilts just as it does on the map, and
+keeps to the area its player is in: four black sheets just over the wall tops, on the pane's own
+render layer, hide everything outside it (`PlayerCamera._keep_to_room`, `_place_mask`) -- and
+outside the area the camera is over, while the player steps through a doorway and the view
+still looks back across the last one. The sheets are drawn from both sides, so a view tilted low
+looks out at dark over the walls, not into the next room. The rooms are smaller than what the
+overhead view takes in, so their side walls are on the screen; none is under 12 m across and
+10 m deep (`PlayerCamera.ROOM_LEAST`; halls are as narrow as they are drawn).
+`tools/resize_dungeons.py` stretches a scene's rooms to that size -- floors, walls, pillars and
+markers together, doorways kept as wide as they were -- and leaves alone one that is big enough
+already: run it on a scene after adding a room smaller than that.
 
 The way to each guardian is behind a **locked door** (`LockedDoor`, the kit's doorway with a
 padlock on it), chosen when the dungeon is built (`Dungeon._lock_up`): the last doorway before
@@ -1002,7 +998,8 @@ heart containers, armour and bugs. The heroes live in the world, one per hero: t
 show what the world remembers of each ("Saved: 4 hearts · boots, hookshot"), and in a world no
 two seats can pick the same hero. Everything else comes back fresh from the seed on every load:
 skeletons, scenery, loose coins, and the dragon, which returns however often it has been slain.
-Everyone starts each session in town. After a kill, the victory screen offers **Keep exploring**
+Each hero comes back where they last stood on solid ground, with their camera turned and tilted
+as it was; a new hero (or one from a save made before this was kept) starts in town. After a kill, the victory screen offers **Keep exploring**
 instead of a new hunt.
 
 The host owns the save and writes it (`GameWorld.save_progress`, via `WorldPersistence`) every

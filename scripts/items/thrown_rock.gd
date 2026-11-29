@@ -88,7 +88,7 @@ func _shatter(at: Vector3) -> void:
 		if _rock != null and _rock.has_meta("crate"):
 			var area := LootArea.at_point(get_tree(), at)
 			if area != null:
-				area.spawn_crate_loot(at + Vector3.UP * 0.5)
+				area.spawn_crate_loot(at)
 	queue_free()
 
 

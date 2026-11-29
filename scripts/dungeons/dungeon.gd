@@ -113,10 +113,14 @@ func build(index: int) -> void:
 			chest.name = "BigChest_D%s" % dungeon_id if spot.big else "Chest_D%s_%02d" % [dungeon_id, chest_count]
 			chest_root.add_child(chest)
 			chest.global_transform = Transform3D(Basis(Vector3.UP, spot.global_rotation.y), spot.global_position)
-			chest.setup(spot.large or spot.big, spot.gold)
-			chest.opened.connect(_on_chest_opened)
+			## The big chest holds the dungeon's reward and nothing else, and is a large chest; the
+			## rest hold gems, the larger of them a heart as well, and are small.
 			if spot.big:
 				chest.item_id = reward_item
+			chest.setup(chest.item_id != &"", spot.gold)
+			chest.holds_heart = spot.large and not spot.big
+			chest.opened.connect(_on_chest_opened)
+			if spot.big:
 				big_chest = chest
 			else:
 				chest_count += 1

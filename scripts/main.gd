@@ -199,6 +199,8 @@ func _handle_command_line() -> void:
 		capture.yard_view = String(args.get("capture-yard", ""))
 		capture.room_view = String(args.get("capture-room", ""))
 		capture.gems = args.has("capture-gems")
+		capture.found_item = String(args.get("capture-found", ""))
+		capture.found_at = float(args.get("capture-found-at", "1.6"))
 		capture.wind_view = args.has("capture-wind")
 		capture.sun_view = args.has("capture-sun")
 		capture.cave_view = String(args.get("capture-cave", ""))

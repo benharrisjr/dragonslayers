@@ -28,12 +28,27 @@ var _model_root: Node3D
 var _action_clip: String = ""
 var _loop_clip: String = ""
 var _loop_speed: float = 1.0
+## Where a shield sits on the hand slot so the hand is behind it rather than inside it.
+const SHIELD_GRIP := Vector3(0.0, 0.0, 0.2)
+## The hand turns a quarter over between hanging at the side and raising a guard, so a shield
+## held one way for both is upright in one and on its side in the other. Carried, it is turned
+## this far about its face (radians) to stand upright; raised, it is held as the pack made it.
+const SHIELD_CARRY_TURN := -PI * 0.5
+## How long the shield takes to turn between the two, about as long as the clips' blend.
+const SHIELD_TURN_TIME := 0.12
+
+## Counts actions played, so a cut-short action's timer can tell whether it is still the one on.
+var _action_serial: int = 0
 var _attachments: Dictionary = {}
 ## Bone name -> the model file hanging off it.
 var _held: Dictionary = {}
 ## The bow, if one is held, and whether it is turned for shooting or for carrying.
 var _bow: Node3D
 var _bow_aimed: bool = true
+## The shield, if one is held, whether it is turned for a raised guard, and the turn under way.
+var _shield: Node3D
+var _shield_raised: bool = false
+var _shield_tween: Tween
 
 
 ## `model_path` is a character .glb; `weapon_paths` maps a bone name (handslot.l / handslot.r)
@@ -77,12 +92,20 @@ func set_loop(clip: String, speed: float = 1.0) -> void:
 		_play(clip, speed, true)
 
 
-## One-shot clip that owns the body until it finishes -- attacks, hit reactions, death.
-func play_action(clip: String, speed: float = 1.0) -> void:
+## One-shot clip that owns the body until it finishes -- attacks, hit reactions, death. With a
+## `length` (seconds) it lets go of the body that soon instead, blending back to the loop.
+func play_action(clip: String, speed: float = 1.0, length: float = 0.0) -> void:
 	if animation_player == null or not RigAnimations.has_clip(clip):
 		return
 	_action_clip = clip
+	_action_serial += 1
 	_play(clip, speed, false)
+	if length > 0.0:
+		var serial := _action_serial
+		get_tree().create_timer(length).timeout.connect(func() -> void:
+			## Only if this is still the action playing: a later one owns the body now.
+			if is_instance_valid(self) and serial == _action_serial and _action_clip == clip:
+				_on_animation_finished(StringName(clip)))
 
 
 func stop_action() -> void:
@@ -99,6 +122,7 @@ func is_acting() -> bool:
 func play_death(clip: String) -> void:
 	if animation_player == null or not RigAnimations.has_clip(clip):
 		return
+	_put_down()
 	_action_clip = "death"
 	animation_player.play(clip, BLEND_TIME)
 
@@ -206,6 +230,102 @@ func set_arms(held: Dictionary, offsets: Dictionary = {}) -> void:
 		set_held(bone, held[bone], offsets.get(bone, Transform3D.IDENTITY))
 
 
+## Something just found, held up over the head for `seconds`: the hero stoops to take it out
+## (the PickUp clip), then raises it in both hands (OverheadArms), glinting in `glow`. `model` is
+## handed over and freed when it is put away.
+const PICKUP_CLIP := "general/PickUp"
+const PICKUP_SPEED := 1.6
+## How far into it the arms go up, and how long they take to go up and to come down.
+const RAISE_AT := 0.55
+const RAISE_TIME := 0.25
+
+## How far over the top of the hero (hat, helmet, hood) the item floats, and a little forward.
+const HOLD_CLEAR := 0.32
+const HOLD_FORWARD := 0.12
+
+var _overhead: OverheadArms
+## The top of this hero's model, in this node's space: measured once, the first time it is needed.
+var _top: float = -INF
+var _held_up: Node3D
+var _hold_tween: Tween
+
+
+func show_overhead(model: Node3D, seconds: float, glow: Color = Color.WHITE) -> void:
+	if skeleton == null:
+		model.free()
+		return
+	_put_down()
+	if _overhead == null:
+		_overhead = OverheadArms.new()
+		_overhead.name = "OverheadArms"
+		skeleton.add_child(_overhead)
+	_overhead.influence = 0.0
+	_overhead.active = true
+	play_action(PICKUP_CLIP, PICKUP_SPEED, RAISE_AT + 0.1)
+	_held_up = Node3D.new()
+	_held_up.name = "HeldUp"
+	_held_up.top_level = true
+	_held_up.visible = false
+	add_child(_held_up)
+	model.scale = Vector3.ONE * 1.3
+	_held_up.add_child(model)
+	_held_up.add_child(Gem.sparkles(glow))
+	_hold_tween = create_tween()
+	_hold_tween.tween_interval(RAISE_AT)
+	_hold_tween.tween_callback(func() -> void:
+		if is_instance_valid(_held_up):
+			_held_up.visible = true)
+	_hold_tween.tween_property(_overhead, "influence", 1.0, RAISE_TIME) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_hold_tween.tween_interval(maxf(seconds - RAISE_AT - RAISE_TIME * 2.0, 0.1))
+	_hold_tween.tween_callback(func() -> void:
+		if is_instance_valid(_held_up):
+			_held_up.queue_free()
+		_held_up = null)
+	_hold_tween.tween_property(_overhead, "influence", 0.0, RAISE_TIME)
+	_hold_tween.tween_callback(func() -> void: _overhead.active = false)
+	set_process(true)
+
+
+func _model_top() -> float:
+	if _top == -INF:
+		_top = 1.6
+		var highest := -INF
+		for mesh in _find_meshes(_model_root):
+			var box: AABB = global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
+			highest = maxf(highest, box.end.y)
+		if highest > -INF:
+			_top = highest
+	return _top
+
+
+## Whatever is held up is put away at once (another one found, or the hero struck down).
+func _put_down() -> void:
+	if _hold_tween != null:
+		_hold_tween.kill()
+		_hold_tween = null
+	if _held_up != null and is_instance_valid(_held_up):
+		_held_up.queue_free()
+	_held_up = null
+	if _overhead != null:
+		_overhead.influence = 0.0
+		_overhead.active = false
+
+
+func is_holding_up() -> bool:
+	return _held_up != null and is_instance_valid(_held_up)
+
+
+func _process(delta: float) -> void:
+	if not is_holding_up():
+		set_process(false)
+		return
+	## Kept over the head between the raised hands, turning slowly. The heroes' heads are far
+	## bigger than their arms are long, so it is held up over the top of the hat, not in the hands.
+	_held_up.global_position = to_global(Vector3(0.0, _model_top() + HOLD_CLEAR, HOLD_FORWARD))
+	_held_up.rotate_y(delta * 1.8)
+
+
 ## Shows or hides a piece of the character's own model by name: the Archer's quiver.
 func set_part_shown(part: String, shown: bool) -> void:
 	var node := _model_root.find_child(part, true, false) as Node3D if _model_root != null else null
@@ -231,10 +351,30 @@ func _settle_bow(clip: String) -> void:
 		_bow.basis = _bow.basis * Basis.from_euler(BOW_CARRY * (PI / 180.0))
 
 
+static func _is_block_clip(clip: String) -> bool:
+	return clip.begins_with("melee/Melee_Block")
+
+
+## Turns the shield upright for whatever the hand is doing: raised in a guard, or at the side.
+func _settle_shield(clip: String) -> void:
+	if _shield == null or not is_instance_valid(_shield):
+		return
+	var raised := _is_block_clip(clip)
+	if raised == _shield_raised:
+		return
+	_shield_raised = raised
+	if _shield_tween != null:
+		_shield_tween.kill()
+	_shield_tween = create_tween()
+	_shield_tween.tween_property(_shield, "rotation:z", 0.0 if raised else SHIELD_CARRY_TURN,
+			SHIELD_TURN_TIME)
+
+
 func _play(clip: String, speed: float, looping: bool) -> void:
 	if animation_player == null or not RigAnimations.has_clip(clip):
 		return
 	_settle_bow(clip)
+	_settle_shield(clip)
 	animation_player.play(clip, BLEND_TIME, speed)
 	var anim := animation_player.get_animation(clip)
 	if anim != null:
@@ -273,6 +413,14 @@ func _attach_to_bone(bone_name: String, model_path: String) -> void:
 	## hand slot's x axis at the target, so a quarter turn points the bolt where the arm aims.
 	elif model_path.get_file().begins_with("crossbow"):
 		weapon.rotate_y(PI * 0.5)
+	## The shields are modelled round their middle, face toward +z, so held as they come the fist
+	## is buried in the boards. Pushed out along the face, the hand grips the back instead.
+	elif model_path.get_file().begins_with("shield"):
+		weapon.position = SHIELD_GRIP
+		_shield = weapon
+		_shield_raised = _is_block_clip(animation_player.current_animation \
+				if animation_player != null else "")
+		weapon.rotation.z = 0.0 if _shield_raised else SHIELD_CARRY_TURN
 	attachment.add_child(weapon)
 	_attachments[bone_name] = weapon
 	_held[bone_name] = model_path

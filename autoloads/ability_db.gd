@@ -82,6 +82,9 @@ func _ready() -> void:
 	_add(_make(&"magic_ring", "Arcane Ring", AbilityData.Shape.NOVA, {
 		"damage": 1, "knockback": 15.0, "knockback_lift": 0.5, "radius": 6.5, "cooldown": 0.5,
 		"wind_up": 0.25, "animation": "ranged/Ranged_Magic_Summon", "animation_speed": 1.4,
+		## The summon clip runs on for seconds after the ring has burst; the mage is free again
+		## a moment after it goes off.
+		"action_time": 0.6,
 		"vfx_color": Color(0.6, 0.45, 1.0),
 	}))
 

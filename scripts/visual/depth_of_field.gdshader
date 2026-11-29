@@ -10,12 +10,12 @@ uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable
 // Metres from the camera to what it is looking at, set every frame by PlayerCamera.
 uniform float focus_distance = 15.0;
 // Metres either side of that still sharp, and over how many beyond it the blur comes in.
-uniform float focus_range = 6.0;
-uniform float far_ramp = 40.0;
+uniform float focus_range = 9.0;
+uniform float far_ramp = 60.0;
 uniform float near_ramp = 4.0;
 // The widest blur, in pixels on a picture 1080 tall, and how much of it is near (in front).
-uniform float max_radius = 6.0;
-uniform float near_share = 0.6;
+uniform float max_radius = 3.5;
+uniform float near_share = 0.4;
 // The heat: 0 none, 1 a hot summer's day (PlayerCamera sets it). How far off it starts and is
 // at its strongest, and how far a pixel is pushed at most, as a share of the picture's height.
 uniform float heat = 0.0;

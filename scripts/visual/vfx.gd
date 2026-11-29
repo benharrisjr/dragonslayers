@@ -84,6 +84,16 @@ static func quench(fire: Node3D) -> void:
 		core.visible = false
 
 
+## Lets a flame that was let burn down catch again, without wiping the licks still rising from it.
+static func rekindle(fire: Node3D) -> void:
+	var particles := fire.get_node_or_null("Particles") as CPUParticles3D
+	if particles != null:
+		particles.emitting = true
+	var core := fire.get_node_or_null("Core") as Node3D
+	if core != null:
+		core.visible = true
+
+
 ## Lights a flame that was let burn down, or hides one at once (`on` false).
 static func set_burning(fire: Node3D, on: bool) -> void:
 	fire.visible = on
@@ -195,7 +205,9 @@ static func bolt() -> Node3D:
 ## One of each effect, for the loading screen's warm frames (GameWorld._prewarm_effects): the
 ## first fire, explosion or bolt of a match would otherwise stall while its shaders compile.
 static func prewarm(parent: Node3D) -> void:
-	for size in [Torch.FLAME_SIZE, FirePatch.FLAME_SIZE, PlayerCharacter.FLAME_SIZE]:
+	var sizes: Array[float] = [Torch.FLAME_SIZE, PlayerCharacter.FLAME_SIZE]
+	sizes.append_array(FirePatch.FLAME_SIZES)
+	for size in sizes:
 		parent.add_child(flame(size))
 	var blast := _blast()
 	parent.add_child(blast)

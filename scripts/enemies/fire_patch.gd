@@ -21,18 +21,26 @@ const TICK_INTERVAL := 0.8
 const DAMAGE := 1
 ## A gentle upward shove, so being burned nudges you out rather than pinning you in place.
 const KNOCKBACK := 4.0
-## The flames standing on it (Vfx.flame): how big, and about how many to a metre of radius.
+## The lantern's single flame (Vfx.flame), and the smallest of the dragon's.
 const FLAME_SIZE := 0.9
-const FLAMES_PER_METRE := 2.2
-## Seconds before it goes out that its flames stop catching, so they die down with the glow.
+## The dragon's fire burns as a heap of flames of three sizes: a few tall ones near the middle,
+## more middling ones round them and small licks scattered out to the edge. Each size is its own
+## Vfx flame kit (their pictures ignore node scale), so these are all the sizes there are.
+const FLAME_SIZES: Array[float] = [FLAME_SIZE, 1.5, 2.2]
+## How many of each size (small, middling, large) to a metre of radius.
+const FLAMES_PER_METRE: Array[float] = [1.6, 1.2, 0.5]
+## How far out from the middle (as a share of the radius) each size may stand.
+const FLAME_REACH: Array[float] = [0.85, 0.6, 0.3]
+## The flames catch one after another over this long, spreading outward from the middle.
+const CATCHING := 0.45
+## Seconds before it goes out that its flames stop catching, so they die down with it. The
+## biggest go first, so a dying fire shrinks to a few small licks before it is gone.
 const DYING := 1.0
-
-## One mesh and one material for every patch that will ever burn. Each patch used to build its
-## own and then rewrite the material's alpha and emission every frame -- with a dozen of them
-## alight that is a dozen material uploads per frame, and the first one also stalled on compiling
-## the shader mid-fight. Fading is done per-instance instead, which touches nothing shared.
-static var _shared_mesh: CylinderMesh
-static var _shared_material: StandardMaterial3D
+const DYING_BY_SIZE: Array[float] = [DYING, 1.8, 2.6]
+## Small and middling flames now and then die down for a moment and flare up again, so the fire's
+## outline keeps changing as it burns.
+const FLICKER_GAP := Vector2(0.6, 1.8)
+const FLICKER_OUT := Vector2(0.25, 0.6)
 
 var radius: float = 2.6
 ## Which side this fire hurts.
@@ -44,8 +52,10 @@ var owner_pid: int = 0
 
 var _age: float = 0.0
 var _tick: float = 0.0
-var _mesh: MeshInstance3D
 var _flames: Array[Node3D] = []
+## Per flame, in step with _flames: {size: index into FLAME_SIZES, lit_at, out_at, burning,
+## next: when it next dies down or flares up}.
+var _states: Array[Dictionary] = []
 
 
 func ignite(at: Vector3, patch_radius: float,
@@ -75,18 +85,7 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 
-	## Fades as it burns out, so players can read how much time is left on a patch.
-	if _mesh != null:
-		var remaining := 1.0 - (_age / LIFETIME)
-		## GeometryInstance3D.transparency is per-instance, so this costs nothing shared and
-		## every patch can fade on its own schedule from the same material.
-		_mesh.transparency = clampf(1.0 - remaining, 0.0, 0.85)
-		var pulse := 0.85 + 0.15 * sin(_age * 6.0)
-		_mesh.scale = Vector3(radius * pulse, 1.0, radius * pulse)
-	if not _flames.is_empty() and _age >= LIFETIME - DYING:
-		for flame in _flames:
-			Vfx.quench(flame)
-		_flames.clear()
+	_burn_flames()
 
 	if not NetworkManager.is_host():
 		return
@@ -129,47 +128,74 @@ func burn_once() -> void:
 
 
 func _build_visual() -> void:
-	_mesh = MeshInstance3D.new()
-	_mesh.mesh = shared_mesh()
-	_mesh.material_override = shared_material()
-	## The shared mesh is built at unit radius so one copy serves every patch size.
-	_mesh.scale = Vector3(radius, 1.0, radius)
-	_mesh.position.y = 0.08
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_mesh)
-	## Flames over it: one in the middle and a ring round it, each turned a little at random so
-	## no two patches burn alike. The same on every machine is not needed: they only show.
-	var ring := maxi(3, roundi(radius * FLAMES_PER_METRE))
-	var turn := randf() * TAU
-	for index in ring + 1:
-		var flame := Vfx.flame(FLAME_SIZE)
-		if index > 0:
-			var angle := turn + TAU * index / ring
-			flame.position = Vector3(cos(angle), 0.0, sin(angle)) * radius * randf_range(0.5, 0.7)
-		## Standing on the ground rather than half sunk in it: the flame's steady core is centred.
-		flame.position.y = FLAME_SIZE * 0.3
-		add_child(flame)
-		_flames.append(flame)
+	## A lantern drops a single flame and nothing else. Its burning reach (the lantern's radius)
+	## is sized to match that one flame.
+	if owner_pid != 0:
+		_add_flame(0, Vector3.ZERO, 0.0)
+		return
+	## The dragon's: no disc under it, just flames of mixed sizes scattered over the ground it
+	## burns, each placed and timed a little at random so no two patches burn alike. The same on
+	## every machine is not needed: they only show.
+	for size in range(FLAME_SIZES.size() - 1, -1, -1):
+		var count := maxi(1, roundi(radius * FLAMES_PER_METRE[size]))
+		var turn := randf() * TAU
+		for index in count:
+			## Spread round evenly with a little jitter, and out at a random distance (the square
+			## root keeps them from bunching in the middle).
+			var angle := turn + TAU * (index + randf_range(-0.3, 0.3)) / count
+			var out := radius * FLAME_REACH[size] * sqrt(randf_range(0.15, 1.0))
+			if size == FLAME_SIZES.size() - 1 and index == 0:
+				out = radius * 0.1
+			var at := Vector3(cos(angle), 0.0, sin(angle)) * out
+			## Fire spreads outward: flames near the middle catch first.
+			var lit_at := CATCHING * (out / maxf(radius, 0.1)) + randf_range(0.0, 0.1)
+			_add_flame(size, at, lit_at)
 
 
-static func shared_mesh() -> CylinderMesh:
-	if _shared_mesh == null:
-		_shared_mesh = CylinderMesh.new()
-		_shared_mesh.top_radius = 1.0
-		_shared_mesh.bottom_radius = 1.0
-		_shared_mesh.height = 0.12
-		_shared_mesh.radial_segments = 10  ## Faceted, to sit with the low-poly kits.
-	return _shared_mesh
+## One flame of FLAME_SIZES[size] at `at` (on the ground below the patch's middle), catching
+## `lit_at` seconds in.
+func _add_flame(size: int, at: Vector3, lit_at: float) -> void:
+	var flame_size := FLAME_SIZES[size]
+	var flame := Vfx.flame(flame_size)
+	## Standing on the ground rather than half sunk in it: the flame's steady core is centred.
+	flame.position = at + Vector3(0.0, flame_size * 0.3, 0.0)
+	add_child(flame)
+	var burning := lit_at <= 0.0
+	if not burning:
+		Vfx.set_burning(flame, false)
+	_flames.append(flame)
+	_states.append({"size": size, "lit_at": lit_at, "burning": burning,
+			"out_at": LIFETIME - DYING_BY_SIZE[size] - randf_range(0.0, 0.4),
+			"next": lit_at + randf_range(FLICKER_GAP.x, FLICKER_GAP.y)})
 
 
-static func shared_material() -> StandardMaterial3D:
-	if _shared_material == null:
-		_shared_material = StandardMaterial3D.new()
-		## Embers under the flames: deep orange, and see-through enough for the ground to show.
-		_shared_material.albedo_color = Color(0.85, 0.28, 0.06, 0.5)
-		_shared_material.emission_enabled = true
-		_shared_material.emission = Color(0.9, 0.3, 0.06)
-		_shared_material.emission_energy_multiplier = 1.0
-		_shared_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_shared_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return _shared_material
+## Catches, flickers and lets die each flame by its own times.
+func _burn_flames() -> void:
+	for index in _flames.size():
+		var flame := _flames[index]
+		var state := _states[index]
+		if state.get("done", false):
+			continue
+		if _age >= float(state["out_at"]):
+			Vfx.quench(flame)
+			state["done"] = true
+			continue
+		if _age < float(state["lit_at"]):
+			continue
+		if not state.has("caught"):
+			state["caught"] = true
+			state["burning"] = true
+			Vfx.set_burning(flame, true)
+			continue
+		## The lantern's lone flame and the biggest ones burn steadily: they are the fire's heart.
+		if owner_pid != 0 or int(state["size"]) == FLAME_SIZES.size() - 1:
+			continue
+		if _age < float(state["next"]):
+			continue
+		if state["burning"]:
+			Vfx.quench(flame)
+			state["next"] = _age + randf_range(FLICKER_OUT.x, FLICKER_OUT.y)
+		else:
+			Vfx.rekindle(flame)
+			state["next"] = _age + randf_range(FLICKER_GAP.x, FLICKER_GAP.y)
+		state["burning"] = not state["burning"]
