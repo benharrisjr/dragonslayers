@@ -24,6 +24,8 @@ var _bug_label: Label
 var _armor_label: Label
 var _shop: ShopPanel
 var _wheel: GearWheel
+## The stick and the buttons a finger or the mouse works (local players only).
+var touch: TouchControls
 var _target_label: Label
 ## The keys the party holds for the dungeon this player is in, under the hearts.
 var _key_label: Label
@@ -92,7 +94,7 @@ func _build() -> void:
 
 	_bug_label = _make_label("", 13, Color(0.6, 0.95, 0.5))
 	root.add_child(_bug_label)
-	_key_label = _make_label("", 13, LockedDoor.GOLD)
+	_key_label = _make_label("", 13, DungeonDoor.GOLD)
 	root.add_child(_key_label)
 
 	_gems = GemTally.new()
@@ -131,6 +133,13 @@ func _build() -> void:
 	_dungeon_map.setup(player)
 
 	_build_message()
+
+	## Last, so its buttons are over the gear panel and can put it away again.
+	if player.is_local_player():
+		touch = TouchControls.new()
+		touch.name = "TouchControls"
+		add_child(touch)
+		touch.setup(self, player)
 
 	## Target name sits at the top centre of the pane rather than with the rest, because it
 	## describes something out in the world instead of something about you.
@@ -174,6 +183,21 @@ func _build_equipped() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(label)
 		_slots.append({"frame": frame, "icon": icon, "label": label})
+
+
+## Where equipment frame `slot` is, in this HUD's coordinates.
+func slot_rect(slot: int) -> Rect2:
+	return (_slots[slot]["frame"] as Control).get_global_rect()
+
+
+## Lights an equipment frame while it is held down.
+func set_slot_pressed(slot: int, pressed: bool) -> void:
+	(_slots[slot]["frame"] as Control).modulate = Color(1.5, 1.5, 1.3) if pressed else Color.WHITE
+
+
+## A tap at `at` while the gear panel is open: true if it was on one of its cells.
+func tap_inventory(at: Vector2) -> bool:
+	return _inventory != null and _inventory.tap(at)
 
 
 ## A dark box with a gold rule along the bottom of the pane, hidden until there is something to

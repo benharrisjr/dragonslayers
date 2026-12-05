@@ -30,6 +30,15 @@ var _pids: Array[int] = []
 ## there until the button comes up -- otherwise sweeping the cursor across a split would hand
 ## the camera to somebody else's player mid-turn.
 var _look_pane: int = -1
+## Pointers that came down on a pane's TouchControls, by id (a finger's index, or MOUSE_POINTER),
+## and the pane each belongs to until it lifts.
+const MOUSE_POINTER := -1
+var _pointer_panes: Dictionary = {}
+## The finger the engine is also reporting as a pretend mouse, and whether that finger went to
+## the touch controls -- in which case the pretend mouse is thrown away, or it would click
+## through them onto whatever monster is behind.
+var _mouse_finger: int = -1
+var _drop_pretend_mouse: bool = false
 var _join_hint: Label
 var _hint_check: float = 0.0
 
@@ -200,6 +209,9 @@ func _gui_input(event: InputEvent) -> void:
 ## cursor hidden and locked there are no more GUI positions to route by, and capturing is what
 ## stops a long turn running out of screen and stalling half way round.
 func _input(event: InputEvent) -> void:
+	if _touch(event):
+		get_viewport().set_input_as_handled()
+		return
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_RIGHT and not button.pressed:
 		if is_looking():
@@ -213,6 +225,79 @@ func _input(event: InputEvent) -> void:
 	if motion != null:
 		cameras[_look_pane].apply_mouse_look(motion.relative)
 		get_viewport().set_input_as_handled()
+
+
+## Fingers, and the left mouse button, on the panes' touch controls. Each pointer is followed by
+## its own id from where it comes down to where it lifts, so a thumb on the stick and another on
+## the sword do not get in each other's way. True if the event was theirs.
+func _touch(event: InputEvent) -> bool:
+	if is_looking():
+		return false
+	var touched := event as InputEventScreenTouch
+	var dragged := event as InputEventScreenDrag
+	var click := event as InputEventMouseButton
+	var motion := event as InputEventMouseMotion
+	## The first finger down is also sent as a mouse. Its real events are handled below.
+	if (click != null or motion != null) and event.device == InputEvent.DEVICE_ID_EMULATION:
+		var drop := _drop_pretend_mouse
+		if click != null and not click.pressed:
+			_drop_pretend_mouse = false
+		return drop
+	if touched != null:
+		var at: Vector2 = (make_input_local(touched) as InputEventScreenTouch).position
+		if touched.pressed:
+			var taken := _pointer_down(touched.index, at, true)
+			if _mouse_finger < 0:
+				_mouse_finger = touched.index
+				_drop_pretend_mouse = taken
+			return taken
+		if _mouse_finger == touched.index:
+			_mouse_finger = -1
+		return _pointer_up(touched.index)
+	if dragged != null:
+		return _pointer_moved(dragged.index, (make_input_local(dragged) as InputEventScreenDrag).position)
+	if click != null and click.button_index == MOUSE_BUTTON_LEFT:
+		if click.pressed:
+			return _pointer_down(MOUSE_POINTER, (make_input_local(click) as InputEventMouseButton).position, false)
+		return _pointer_up(MOUSE_POINTER)
+	if motion != null:
+		return _pointer_moved(MOUSE_POINTER, (make_input_local(motion) as InputEventMouseMotion).position)
+	return false
+
+
+func _pointer_down(id: int, at: Vector2, finger: bool) -> bool:
+	if not PlayerInput.enabled:
+		return false
+	## The map is over everything: a tap anywhere puts it away.
+	if MapScreen.showing and finger:
+		var main := get_parent() as Main
+		if main != null:
+			main.toggle_map()
+			return true
+	var index := _pane_at(at)
+	if index < 0 or index >= huds.size() or huds[index].touch == null:
+		return false
+	if not huds[index].touch.pointer_down(id, (at - panes[index].position) / HUD_SCALE, finger):
+		return false
+	_pointer_panes[id] = index
+	return true
+
+
+func _pointer_moved(id: int, at: Vector2) -> bool:
+	var index: int = _pointer_panes.get(id, -1)
+	if index < 0 or index >= huds.size() or huds[index].touch == null:
+		return false
+	huds[index].touch.pointer_moved(id, (at - panes[index].position) / HUD_SCALE)
+	return true
+
+
+func _pointer_up(id: int) -> bool:
+	var index: int = _pointer_panes.get(id, -1)
+	_pointer_panes.erase(id)
+	if index < 0 or index >= huds.size() or huds[index].touch == null:
+		return false
+	huds[index].touch.pointer_up(id)
+	return true
 
 
 ## Hands the pointer to one pane's camera until end_look(). There is one mouse for up to four
@@ -250,6 +335,7 @@ func _clear() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for child in get_children():
 		child.queue_free()
+	_pointer_panes.clear()
 	panes.clear()
 	cameras.clear()
 	huds.clear()

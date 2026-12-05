@@ -41,6 +41,10 @@ var holds_key: bool = false
 var holds_heart: bool = false
 ## While it is open to show its item to someone who cannot take it, before it shuts again.
 var _showing: bool = false
+## Not there yet: a dungeon room's chest that appears once the room's puzzle is solved
+## (RoomPuzzle). Unseen and not solid until then, and nobody can open it.
+var concealed: bool = false
+var _layer: int = 1
 
 var _lid: Node3D
 var _model: Node3D
@@ -66,7 +70,7 @@ func setup(large: bool, value: int) -> void:
 ## Called by a player standing close enough and pressing interact. Host-authoritative so two
 ## players cannot both open the same chest on the same frame.
 func try_open(player: PlayerCharacter) -> bool:
-	if is_open or _showing or player == null:
+	if is_open or _showing or concealed or player == null:
 		return false
 	if locked:
 		GameSfx.play_at(&"door", global_position)
@@ -84,7 +88,7 @@ func try_open(player: PlayerCharacter) -> bool:
 ## chest only shows it to them and stays shut.
 @rpc("any_peer", "call_local", "reliable")
 func _request_open(pid: int) -> void:
-	if not NetworkManager.is_host() or is_open or locked or _showing:
+	if not NetworkManager.is_host() or is_open or locked or _showing or concealed:
 		return
 	if item_id != &"":
 		var opener := PlayerRegistry.body_of(pid) as PlayerCharacter
@@ -171,11 +175,38 @@ func set_open_quietly() -> void:
 	if is_open:
 		return
 	unlock_quietly()
+	## Opened already in a saved world, so its room's puzzle was solved then.
+	reveal(true)
 	is_open = true
 	if _lid != null:
 		_lid.rotation_degrees.x = LID_OPEN
 	if _prompt != null:
 		_prompt.visible = false
+
+
+## Hides it until its room gives it up (reveal). Every peer, at build time.
+func conceal() -> void:
+	if concealed or is_open:
+		return
+	concealed = true
+	visible = false
+	_layer = collision_layer
+	collision_layer = 0
+
+
+## It appears: with a chime, or `quietly` (a saved world loading, someone joining).
+func reveal(quietly: bool = false) -> void:
+	if not concealed:
+		return
+	concealed = false
+	visible = true
+	collision_layer = _layer
+	if not quietly:
+		GameSfx.play_at(&"secret", global_position)
+		if is_inside_tree():
+			scale = Vector3.ONE * 0.2
+			create_tween().tween_property(self, "scale", Vector3.ONE, 0.45) \
+					.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Locks it, with a padlock on the front to show it. Every peer, at build time.

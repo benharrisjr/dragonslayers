@@ -70,307 +70,43 @@ reward_item = &"heart"
 [node name="Spots" type="Node3D" parent="."]
 
 [node name="Room0" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.5, 45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.5, 37)
 use_collision = true
 size = Vector3(12, 1, 10)
 material = SubResource("mat_floor")
 
-[node name="Room1" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.5, 26)
+[node name="Room1_0" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, -0.5, 26)
 use_collision = true
-size = Vector3(40, 1, 12)
+size = Vector3(24, 1, 12)
+material = SubResource("mat_floor")
+
+[node name="Room1_1" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, -0.5, 26)
+use_collision = true
+size = Vector3(16, 1, 12)
 material = SubResource("mat_floor")
 
 [node name="Room2" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, -0.5, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, -0.5, 12)
 use_collision = true
 size = Vector3(16, 1, 16)
 material = SubResource("mat_floor")
 
 [node name="Room3" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, -0.5, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, -0.5, 12)
 use_collision = true
 size = Vector3(16, 1, 16)
 material = SubResource("mat_floor")
 
 [node name="Room4" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.5, -21)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.5, -5)
 use_collision = true
 size = Vector3(28, 1, 18)
 material = SubResource("mat_floor")
 
-[node name="Hall0" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.49, 36)
-use_collision = true
-size = Vector3(4, 1, 8)
-material = SubResource("mat_hall")
-
-[node name="Hall1" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, -0.49, 16)
-use_collision = true
-size = Vector3(4, 1, 8)
-material = SubResource("mat_hall")
-
-[node name="Hall2" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, -0.49, 16)
-use_collision = true
-size = Vector3(4, 1, 8)
-material = SubResource("mat_hall")
-
-[node name="Hall3" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.49, 4)
-use_collision = true
-size = Vector3(8, 1, 4)
-material = SubResource("mat_hall")
-
-[node name="Hall4" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.49, -3)
-use_collision = true
-size = Vector3(4, 1, 18)
-material = SubResource("mat_hall")
-
-[node name="Wall0" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, -30.3)
-use_collision = true
-size = Vector3(28.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall1" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.1, -11.7)
-use_collision = true
-size = Vector3(12.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall2" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.1, -11.7)
-use_collision = true
-size = Vector3(12.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall3" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.1, -4.3)
-use_collision = true
-size = Vector3(16.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall4" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 1.1, -4.3)
-use_collision = true
-size = Vector3(16.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall5" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.1, 1.7)
-use_collision = true
-size = Vector3(2.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall6" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 1.1, 1.7)
-use_collision = true
-size = Vector3(2.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall7" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, 6.3)
-use_collision = true
-size = Vector3(8.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall8" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 1.1, 12.3)
-use_collision = true
-size = Vector3(6.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall9" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1.1, 12.3)
-use_collision = true
-size = Vector3(6.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall10" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.1, 12.3)
-use_collision = true
-size = Vector3(8.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall11" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 1.1, 12.3)
-use_collision = true
-size = Vector3(4.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall12" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 1.1, 19.7)
-use_collision = true
-size = Vector3(6.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall13" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 1.1, 19.7)
-use_collision = true
-size = Vector3(22.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall14" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 1.1, 19.7)
-use_collision = true
-size = Vector3(4.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall15" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1.1, 32.3)
-use_collision = true
-size = Vector3(18.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall16" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 1.1, 32.3)
-use_collision = true
-size = Vector3(18.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall17" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.1, 39.7)
-use_collision = true
-size = Vector3(4.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall18" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1.1, 39.7)
-use_collision = true
-size = Vector3(4.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall19" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, 50.3)
-use_collision = true
-size = Vector3(12.6, 4.2, 0.6)
-material = SubResource("mat_wall")
-
-[node name="Wall20" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.3, 1.1, 4)
-use_collision = true
-size = Vector3(0.6, 4.2, 16.6)
-material = SubResource("mat_wall")
-
-[node name="Wall21" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.3, 1.1, 26)
-use_collision = true
-size = Vector3(0.6, 4.2, 12.6)
-material = SubResource("mat_wall")
-
-[node name="Wall22" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.3, 1.1, -21)
-use_collision = true
-size = Vector3(0.6, 4.2, 18.6)
-material = SubResource("mat_wall")
-
-[node name="Wall23" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.3, 1.1, 16)
-use_collision = true
-size = Vector3(0.6, 4.2, 8.6)
-material = SubResource("mat_wall")
-
-[node name="Wall24" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7, 1.1, 16)
-use_collision = true
-size = Vector3(0.6, 4.2, 8.6)
-material = SubResource("mat_wall")
-
-[node name="Wall25" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.1, 45)
-use_collision = true
-size = Vector3(0.6, 4.2, 10.6)
-material = SubResource("mat_wall")
-
-[node name="Wall26" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 1.1, -1)
-use_collision = true
-size = Vector3(0.6, 4.2, 6.6)
-material = SubResource("mat_wall")
-
-[node name="Wall27" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 1.1, 9)
-use_collision = true
-size = Vector3(0.6, 4.2, 6.6)
-material = SubResource("mat_wall")
-
-[node name="Wall28" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7, 1.1, -5)
-use_collision = true
-size = Vector3(0.6, 4.2, 14.6)
-material = SubResource("mat_wall")
-
-[node name="Wall29" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7, 1.1, 36)
-use_collision = true
-size = Vector3(0.6, 4.2, 8.6)
-material = SubResource("mat_wall")
-
-[node name="Wall30" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.3, 1.1, -5)
-use_collision = true
-size = Vector3(0.6, 4.2, 14.6)
-material = SubResource("mat_wall")
-
-[node name="Wall31" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.3, 1.1, 36)
-use_collision = true
-size = Vector3(0.6, 4.2, 8.6)
-material = SubResource("mat_wall")
-
-[node name="Wall32" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.7, 1.1, -1)
-use_collision = true
-size = Vector3(0.6, 4.2, 6.6)
-material = SubResource("mat_wall")
-
-[node name="Wall33" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.7, 1.1, 9)
-use_collision = true
-size = Vector3(0.6, 4.2, 6.6)
-material = SubResource("mat_wall")
-
-[node name="Wall34" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.3, 1.1, 45)
-use_collision = true
-size = Vector3(0.6, 4.2, 10.6)
-material = SubResource("mat_wall")
-
-[node name="Wall35" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.7, 1.1, 16)
-use_collision = true
-size = Vector3(0.6, 4.2, 8.6)
-material = SubResource("mat_wall")
-
-[node name="Wall36" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.3, 1.1, -21)
-use_collision = true
-size = Vector3(0.6, 4.2, 18.6)
-material = SubResource("mat_wall")
-
-[node name="Wall37" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.3, 1.1, 16)
-use_collision = true
-size = Vector3(0.6, 4.2, 8.6)
-material = SubResource("mat_wall")
-
-[node name="Wall38" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.3, 1.1, 4)
-use_collision = true
-size = Vector3(0.6, 4.2, 16.6)
-material = SubResource("mat_wall")
-
-[node name="Wall39" type="CSGBox3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.3, 1.1, 26)
-use_collision = true
-size = Vector3(0.6, 4.2, 12.6)
-material = SubResource("mat_wall")
-
 [node name="Pillar0" type="CSGCylinder3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.6, -26)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.6, -10)
 use_collision = true
 radius = 0.6
 height = 3.2
@@ -378,7 +114,7 @@ sides = 10
 material = SubResource("mat_trim")
 
 [node name="Pillar1" type="CSGCylinder3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.6, -26)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.6, -10)
 use_collision = true
 radius = 0.6
 height = 3.2
@@ -386,7 +122,7 @@ sides = 10
 material = SubResource("mat_trim")
 
 [node name="Pillar2" type="CSGCylinder3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.6, -16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.6, 0)
 use_collision = true
 radius = 0.6
 height = 3.2
@@ -394,19 +130,181 @@ sides = 10
 material = SubResource("mat_trim")
 
 [node name="Pillar3" type="CSGCylinder3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.6, -16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.6, 0)
 use_collision = true
 radius = 0.6
 height = 3.2
 sides = 10
 material = SubResource("mat_trim")
 
+[node name="Wall0" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.85, 1.1, 32)
+use_collision = true
+size = Vector3(4.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall1" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.15, 1.1, 32)
+use_collision = true
+size = Vector3(4.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall2" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.15, 1.1, 20)
+use_collision = true
+size = Vector3(4.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall3" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.15, 1.1, 20)
+use_collision = true
+size = Vector3(8.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall4" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.85, 1.1, 20)
+use_collision = true
+size = Vector3(8.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall5" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.15, 1.1, 20)
+use_collision = true
+size = Vector3(4.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall6" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, 6.85)
+use_collision = true
+size = Vector3(0.6, 4.2, 6.3)
+material = SubResource("mat_wall")
+
+[node name="Wall7" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, 17.15)
+use_collision = true
+size = Vector3(0.6, 4.2, 6.3)
+material = SubResource("mat_wall")
+
+[node name="Wall8" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1.1, 4)
+use_collision = true
+size = Vector3(14.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall9" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.85, 1.1, 4)
+use_collision = true
+size = Vector3(6.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall10" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.15, 1.1, 4)
+use_collision = true
+size = Vector3(4.3, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall11" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, 42.3)
+use_collision = true
+size = Vector3(12.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall12" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.1, 37)
+use_collision = true
+size = Vector3(0.6, 4.2, 10.6)
+material = SubResource("mat_wall")
+
+[node name="Wall13" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.3, 1.1, 37)
+use_collision = true
+size = Vector3(0.6, 4.2, 10.6)
+material = SubResource("mat_wall")
+
+[node name="Wall14" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 1.1, 19.7)
+use_collision = true
+size = Vector3(4.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall15" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 1.1, 19.7)
+use_collision = true
+size = Vector3(4.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall16" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 1.1, 32.3)
+use_collision = true
+size = Vector3(14.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall17" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.1, 32.3)
+use_collision = true
+size = Vector3(14.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall18" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.3, 1.1, 26)
+use_collision = true
+size = Vector3(0.6, 4.2, 12.6)
+material = SubResource("mat_wall")
+
+[node name="Wall19" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.3, 1.1, 26)
+use_collision = true
+size = Vector3(0.6, 4.2, 12.6)
+material = SubResource("mat_wall")
+
+[node name="Wall20" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 1.1, 3.7)
+use_collision = true
+size = Vector3(2.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall21" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.3, 1.1, 12)
+use_collision = true
+size = Vector3(0.6, 4.2, 16.6)
+material = SubResource("mat_wall")
+
+[node name="Wall22" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 1.1, 3.7)
+use_collision = true
+size = Vector3(2.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall23" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.3, 1.1, 12)
+use_collision = true
+size = Vector3(0.6, 4.2, 16.6)
+material = SubResource("mat_wall")
+
+[node name="Wall24" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, -14.3)
+use_collision = true
+size = Vector3(28.6, 4.2, 0.6)
+material = SubResource("mat_wall")
+
+[node name="Wall25" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.3, 1.1, -5)
+use_collision = true
+size = Vector3(0.6, 4.2, 18.6)
+material = SubResource("mat_wall")
+
+[node name="Wall26" type="CSGBox3D" parent="Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.3, 1.1, -5)
+use_collision = true
+size = Vector3(0.6, 4.2, 18.6)
+material = SubResource("mat_wall")
+
 [node name="Rug" type="MeshInstance3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.02, -22.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.02, -6.5)
 mesh = SubResource("mesh_rug")
 
 [node name="Brazier0" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.3, 0, 41.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.3, 0, 33.3)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier0"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -428,7 +326,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier1" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.7, 0, 41.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.7, 0, 33.3)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier1"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -450,7 +348,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier2" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.3, 0, 48.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.3, 0, 40.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier2"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -472,7 +370,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier3" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.7, 0, 48.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.7, 0, 40.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier3"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -582,7 +480,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier8" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.7, 0, -2.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.7, 0, 5.3)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier8"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -604,7 +502,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier9" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0, -2.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.7, 0, 5.3)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier9"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -626,7 +524,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier10" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.7, 0, 10.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.7, 0, 18.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier10"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -648,7 +546,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier11" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0, 10.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.7, 0, 18.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier11"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -670,7 +568,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier12" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.3, 0, -2.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.3, 0, 5.3)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier12"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -692,7 +590,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier13" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.7, 0, -2.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.7, 0, 5.3)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier13"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -714,7 +612,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier14" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.3, 0, 10.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.3, 0, 18.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier14"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -736,7 +634,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier15" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.7, 0, 10.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.7, 0, 18.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier15"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -758,7 +656,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier16" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7, 0, -28.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7, 0, -12.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier16"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -780,7 +678,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier17" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.7, 0, -28.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.7, 0, -12.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier17"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -802,7 +700,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier18" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7, 0, -13.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7, 0, 2.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier18"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -824,7 +722,7 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Brazier19" type="Node3D" parent="Decor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.7, 0, -13.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.7, 0, 2.7)
 
 [node name="Stand" type="MeshInstance3D" parent="Decor/Brazier19"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -846,11 +744,11 @@ omni_range = 10.0
 omni_attenuation = 1.2
 
 [node name="Exit" type="Marker3D" parent="."]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 6, 0, 49.65)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 6, 0, 41.65)
 script = ExtResource("door")
 
 [node name="Entry" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 45.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 37.5)
 
 [node name="Monster0" type="Marker3D" parent="Spots"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 24)
@@ -868,33 +766,33 @@ script = ExtResource("monster")
 monster_id = &"skeleton_mage"
 
 [node name="Monster3" type="Marker3D" parent="Spots"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 8)
 script = ExtResource("monster")
 monster_id = &"skeleton_minion"
 
 [node name="Monster4" type="Marker3D" parent="Spots"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0, 10)
 script = ExtResource("monster")
 monster_id = &"skeleton_mage"
 
 [node name="Monster5" type="Marker3D" parent="Spots"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 8)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 16)
 script = ExtResource("monster")
 monster_id = &"skeleton_minion"
 
 [node name="Boss" type="Marker3D" parent="Spots"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -20)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -4)
 script = ExtResource("monster")
 monster_id = &"skeleton_champion"
 boss = true
 
 [node name="Chest0" type="Marker3D" parent="Spots"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0, -2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, 6)
 script = ExtResource("chest")
 gold = 25
 
 [node name="Chest1" type="Marker3D" parent="Spots"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0, -2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 6)
 script = ExtResource("chest")
 gold = 25
 
@@ -904,7 +802,7 @@ script = ExtResource("chest")
 gold = 15
 
 [node name="BigChest" type="Marker3D" parent="Spots"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -11)
 script = ExtResource("chest")
 big = true
 gold = 60

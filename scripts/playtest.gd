@@ -942,6 +942,7 @@ func _fight_dragon(world: GameWorld, player: PlayerCharacter) -> void:
 	player.damaged.connect(func(_amount: int, _from: Vector3) -> void: hits[0] += 1)
 	var attacked := false
 	var fired := false
+	var poured := false
 	var watched := 0.0
 	while watched < 26.0:
 		await _settle(0.25)
@@ -953,6 +954,8 @@ func _fight_dragon(world: GameWorld, player: PlayerCharacter) -> void:
 			was_shoved = true
 		if _fire_patches() > 0:
 			fired = true
+		for node in GameWorld.effects_root(get_tree()).get_children():
+			poured = poured or node is FlameStream
 		## Stand in one band, then the other, rather than circling. Each attack owns a different
 		## band -- the breath is not even considered inside 7 m -- but a tester that keeps moving
 		## can dodge everything by accident, and then "the dragon never hit anybody" says
@@ -967,8 +970,8 @@ func _fight_dragon(world: GameWorld, player: PlayerCharacter) -> void:
 	_check("the dragon attacks", attacked)
 	_check("the dragon damages the player", hits[0] > 0, "%d hits taken" % hits[0])
 	_check("the dragon knocks the player around", was_shoved)
-	_check("the breath leaves fire on the ground", fired,
-			"no fire patch seen in %.0f s" % watched)
+	_check("the breath pours fire, and leaves none burning on the ground", poured and not fired,
+			"stream seen %s, fire patch seen %s, in %.0f s" % [poured, fired, watched])
 
 	## Hitting it back. Melee reach is measured to its surface, so just inside claw range.
 	player.is_dead = false
@@ -1222,6 +1225,35 @@ func _check_new_gear(player: PlayerCharacter) -> void:
 			keeper = found
 	_check("the town has a shop with a shopkeeper inside", town != null and town.store != null
 			and keeper != null)
+	## In at its door on foot: up the steps from the street, the stick held, nothing pressed.
+	if town != null and town.store != null:
+		var street := player.global_position
+		var rig := main.split_screen.cameras[0] as PlayerCamera
+		var turned := rig.yaw
+		rig.yaw = 0.0
+		_place(player, town.store.exit_position(), town.store.door_position())
+		await _settle(0.8)
+		var climbed := 0.0
+		var walked := 0.0
+		Input.action_press("p0_up")
+		while walked < 5.0:
+			await _settle(0.05)
+			walked += 0.05
+			var within := Dungeon.containing(get_tree(), player.global_position)
+			if within != null:
+				break
+			climbed = maxf(climbed, town.store.to_local(player.global_position).y)
+		Input.action_release("p0_up")
+		var entered := Dungeon.containing(get_tree(), player.global_position)
+		_check("walking up the shop's steps and into its door goes in", entered != null
+				and entered.dungeon_id == town.store.dungeon_id
+				and climbed > town.store.walk_local.y - 0.3,
+				"walked %.1f s, climbed %.2f m of %.2f" % [walked, climbed, town.store.walk_local.y])
+		rig.yaw = turned
+		player.global_position = street
+		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
+		await _settle(0.5)
 	if keeper != null:
 		var purse := GameState.gold
 		var first := ItemDB.SHOP_STOCK[0]
@@ -1642,7 +1674,7 @@ func _check_dungeons(player: PlayerCharacter) -> void:
 	player.is_dead = false
 	player.health = player.max_health
 
-	## The desert: lift the marked rock and the stairwell opens.
+	## The desert: lift the marked rock from the mine's mouth and it is open.
 	var desert := DungeonEntrance.for_dungeon(get_tree(), &"desert")
 	if desert != null:
 		var rock: Vector3 = (desert._chunk._props[desert._rock_index]["node"] as Node3D).global_position
@@ -1653,7 +1685,7 @@ func _check_dungeons(player: PlayerCharacter) -> void:
 		player.add_item(ItemDB.GLOVE)
 		player.equip(ItemDB.GLOVE)
 		await _press("p0_item_3")
-		_check("lifting the desert's marked rock opens a stairwell", desert.revealed and player.carried != null,
+		_check("lifting the desert's marked rock opens the mine", desert.revealed and player.carried != null,
 				"%.1f m from the rock" % _flat_distance(player.global_position, rock))
 		await _press("p0_item_3")
 		await _settle(1.0)
@@ -1758,20 +1790,30 @@ func _check_dungeons(player: PlayerCharacter) -> void:
 		_check("and nothing round the view is blacked out any more",
 				not (main.split_screen.cameras[0] as PlayerCamera)._mask[0].visible)
 
-	## A locked door: shut without the key, opened by walking up to it with one.
+	## A locked door (up the stairs to the guardian): shut without the key, opened with the
+	## interact button with one.
 	var well := Dungeon.by_id(get_tree(), &"well")
-	if well != null and not well.doors.is_empty():
-		var door := well.doors[0]
+	if well != null and not well.locks.is_empty():
+		var door := well.locks[0]
 		var link := well.links[door.link]
 		var near := well.steps_from(well.area_at(well.entry_position()), [door.link])
 		var side: int = link["a"] if near.has(link["a"]) else link["b"]
 		var toward := (well.areas[side].get_center() - (link["at"] as Vector2)).normalized()
 		var stand := door.global_position + Vector3(toward.x, 0, toward.y) * 1.4
+		## The room's own monsters held where they are, and its rooms' puzzles done, so that only
+		## the door is being tried here.
+		for monster in well.monsters:
+			if is_instance_valid(monster) and monster != well.boss:
+				monster.process_mode = Node.PROCESS_MODE_DISABLED
+		for puzzle in well.puzzles:
+			puzzle.solve()
 		for chest in well.key_chests:
 			if chest.is_open:
 				chest.is_open = false
 		_place(player, stand, door.global_position)
 		await _settle(0.5)
+		await _press("p0_interact")
+		await _settle(0.3)
 		_check("a locked door stays shut for a party with no key", not door.is_open and well.keys_held() == 0)
 		_place(player, well.key_chests[0].global_position + well.key_chests[0].global_basis.z * 2.4,
 				well.key_chests[0].global_position)
@@ -1780,16 +1822,135 @@ func _check_dungeons(player: PlayerCharacter) -> void:
 		_check("the key is in one of the dungeon's chests", well.key_chests[0].is_open and well.keys_held() == 1)
 		_place(player, stand, door.global_position)
 		await _settle(0.6)
-		_check("walking up to the door with the key unlocks it, and the key is spent",
-				door.is_open and well.keys_held() == 0)
+		_check("walking up to the door does not open it by itself", not door.is_open)
+		await _press("p0_interact")
+		await _settle(0.5)
+		_check("the interact button with the key unlocks it and opens it, and the key is spent",
+				door.is_open and not door.is_locked() and well.keys_held() == 0)
 		_place(player, door.global_position - Vector3(toward.x, 0, toward.y) * 1.5, door.global_position)
 		await _settle(0.5)
 		_check("and the doorway can be walked through",
 				player.global_position.distance_to(door.global_position - Vector3(toward.x, 0, toward.y) * 1.5) < 1.0)
+		_place(player, door.global_position - Vector3(toward.x, 0, toward.y) * 7.0, door.global_position)
+		await _settle(DungeonDoor.CLOSE_AFTER + 0.8)
+		var by_it := ""
+		for monster in well.monsters:
+			if is_instance_valid(monster) and not monster.is_dead \
+					and monster.global_position.distance_to(door.global_position) < 8.0:
+				by_it += " %s at %s;" % [monster.name, well.to_local(monster.global_position)]
+		for pid in PlayerRegistry.all_pids():
+			var body := PlayerRegistry.body_of(pid) as Node3D
+			if body != null and body.global_position.distance_to(door.global_position) < 8.0:
+				by_it += " player %d at %s;" % [pid, well.to_local(body.global_position)]
+		by_it += " door at %s, clear for %.1f" % [well.to_local(door.global_position), door._clear_for]
+		_check("it swings shut again once nobody is by it, and stays unlocked",
+				not door.is_open and not door.is_locked(), by_it)
+		for monster in well.monsters:
+			if is_instance_valid(monster):
+				monster.process_mode = Node.PROCESS_MODE_INHERIT
+	await _check_room_puzzles(player)
 
 	player.health = player.max_health
 	player.respawn_at(home - Vector3.UP * 1.5)
 	await _settle(0.5)
+
+
+## The rooms' puzzles, done by a player: barred in with a room's monsters until they are beaten,
+## a cold torch lit with the interact button, and a stone block shoved off its switch by walking
+## into it.
+func _check_room_puzzles(player: PlayerCharacter) -> void:
+	var fight: RoomPuzzle = null
+	var dark: RoomPuzzle = null
+	var block: RoomPuzzle = null
+	for dungeon in Dungeon.all(get_tree()):
+		for puzzle in dungeon.puzzles:
+			if puzzle.solved:
+				continue
+			if puzzle.kind == RoomPuzzle.Kind.FIGHT and fight == null:
+				fight = puzzle
+			elif puzzle.kind == RoomPuzzle.Kind.TORCHES and dark == null:
+				dark = puzzle
+			elif puzzle.cover_block != null and block == null:
+				block = puzzle
+	_check("there are fight, dark and block rooms to try", fight != null and dark != null and block != null)
+	if fight != null:
+		var dungeon := fight.dungeon
+		## Beside the middle, where the chest is to come.
+		var middle := fight.areas_middle() + Vector3(0, 0, 2.5)
+		_place(player, middle, middle + Vector3.FORWARD)
+		await _settle(0.6)
+		var shut := true
+		for door in fight.doors():
+			shut = shut and door.barred and not door.is_open
+		_check("in a fight room with its monsters the doors are barred", fight.barred and shut,
+				"%d doors" % fight.doors().size())
+		var door := fight.doors()[0]
+		_place(player, door.global_position + (middle - door.global_position).normalized() * 1.8,
+				door.global_position)
+		await _settle(0.3)
+		await _press("p0_interact")
+		await _settle(0.4)
+		_check("and a barred door will not open", not door.is_open)
+		for monster in fight.monsters:
+			if is_instance_valid(monster) and not monster.is_dead:
+				monster.take_damage(999, monster.global_position + Vector3.FORWARD, 0.0, 0.0)
+		await _settle(1.0)
+		var open := true
+		for each in fight.doors():
+			open = open and not each.barred
+		_check("beating them lifts the bars, opens the doors and brings out the chest",
+				fight.solved and open and door.is_open and not fight.chests[0].concealed)
+		player.health = player.max_health
+		player.global_position = dungeon.entry_position()
+	if dark != null:
+		var torch := dark.torches[0]
+		_place(player, torch.global_position + Vector3(1.4, 0, 0), torch.global_position)
+		await _settle(0.4)
+		await _press("p0_interact")
+		await _settle(0.3)
+		_check("the interact button lights a cold torch in a dark room", torch.lit)
+		for each in dark.torches:
+			each.light()
+		await _settle(0.5)
+		_check("and every torch lit brings out its chest", dark.solved and not dark.chests[0].concealed)
+	if block != null:
+		## Nobody living in the room to knock the pusher about.
+		for monster in block.dungeon.monsters:
+			if is_instance_valid(monster) and not monster.is_dead \
+					and block.dungeon.area_at(monster.global_position) == block.area:
+				monster.take_damage(999, monster.global_position + Vector3.FORWARD, 0.0, 0.0)
+		await _settle(0.5)
+		var stone := block.cover_block
+		var from := stone.position
+		var way := Vector3.ZERO
+		for each: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+			var stand := from - each * 2.2
+			if stone._room_for(from + each * PushBlock.STEP) \
+					and block.dungeon.areas[block.area].grow(-0.8).has_point(Vector2(stand.x, stand.z)):
+				way = each
+				break
+		_check("the block has somewhere to go", way != Vector3.ZERO)
+		var camera := main.split_screen.cameras[0] as PlayerCamera
+		camera.yaw = atan2(-way.x, -way.z)
+		_place(player, block.dungeon.to_global(from - way * 2.2), block.dungeon.to_global(from))
+		await _settle(0.3)
+		Input.action_press("p0_up")
+		await _settle(1.4)
+		var pushing_from := block.dungeon.to_local(player.global_position) - from
+		var floor_under := player.is_on_floor()
+		var pushing := "pushing %s for %.2f, room for it %s" % [player._pushing, player._push_time,
+				stone._room_for(from + way * PushBlock.STEP)]
+		Input.action_release("p0_up")
+		await _settle(0.6)
+		var moved := stone.position - from
+		_check("walking into a stone block shoves it a block's length", moved.length() > PushBlock.STEP - 0.1,
+				"%s; %s %s; hero %s from it (on floor %s), way %s; %s" % [moved, block.dungeon.dungeon_id,
+				block.name, pushing_from, floor_under, way, pushing])
+		_check("which uncovers the switch", block.uncovered())
+		_place(player, block.switch.global_position, block.switch.global_position + Vector3.FORWARD)
+		await _settle(0.6)
+		_check("and stepping on it brings out the chest", block.solved and not block.chests[0].concealed)
+	player.health = player.max_health
 
 
 ## Stands `player` at `at`, facing `target`.

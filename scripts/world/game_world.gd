@@ -74,6 +74,8 @@ var _players_root: Node3D
 ## Only the chunks near the players on this machine are drawn, plus the mountain, which is
 ## always there on the horizon. True draws everything (the overview capture).
 var draw_all: bool = false
+## Every dungeon drawn, with nobody down in it: while the dungeon map's pictures are taken.
+var draw_dungeons: bool = false
 var _drawn: Dictionary = {}
 
 
@@ -630,7 +632,9 @@ func unlocked_chests() -> PackedStringArray:
 		if dungeon.big_chest != null and not dungeon.big_chest.locked and not dungeon.big_chest.is_open:
 			names.append(String(dungeon.big_chest.name))
 	## And the locked doors that have been opened, which are remembered the same way.
-	names.append_array(LockedDoor.opened_names(get_tree()))
+	names.append_array(DungeonDoor.unlocked_names(get_tree()))
+	## And the rooms whose chests have been given up (RoomPuzzle).
+	names.append_array(RoomPuzzle.solved_names(get_tree()))
 	return names
 
 
@@ -756,7 +760,7 @@ func _update_drawn_chunks() -> void:
 			chunks[index].set_drawn(on)
 	## A dungeon is drawn, lights and all, only while someone here is down in it.
 	for dungeon in dungeons:
-		var inside := draw_all
+		var inside := draw_all or draw_dungeons
 		for pid in PlayerRegistry.local_pids():
 			var body := PlayerRegistry.body_of(pid) as Node3D
 			if body != null and dungeon.bounds.has_point(body.global_position):

@@ -138,13 +138,22 @@ def resize(path, check):
         return (x - sx * 0.5, z - sz * 0.5, x + sx * 0.5, z + sz * 0.5)
 
     boxes = [n for n in nodes if n["type"] == "CSGBox3D"]
-    floors = [n for n in boxes if re.match(r"(Room|Hall)\d", n["name"])]
+    floors = [n for n in boxes if re.match(r"(Room|Hall)\d+(_\d+)?$", n["name"])]
     walls = [n for n in boxes if n not in floors]
     for wall in walls:
         if min(wall["size"][0], wall["size"][2]) > WALL_THICK + 0.01 or wall["size"][1] < 1.5:
             sys.exit("%s: %s is neither a floor nor a wall" % (path, wall["name"]))
     areas = [rect(n) for n in floors]
-    rooms = [rect(n) for n in floors if n["name"].startswith("Room")]
+    ## A room may be several cells (Room<n>_<cell>, side by side with no wall between): it is
+    ## the whole room that has to be big enough, not each cell.
+    grouped = {}
+    for n in floors:
+        if n["name"].startswith("Room"):
+            x0, z0, x1, z1 = rect(n)
+            key = n["name"].split("_")[0]
+            have = grouped.get(key, (x0, z0, x1, z1))
+            grouped[key] = (min(have[0], x0), min(have[1], z0), max(have[2], x1), max(have[3], z1))
+    rooms = list(grouped.values())
     across = Axis([(r[0], r[2]) for r in areas], [(r[0], r[2]) for r in rooms], MIN_ACROSS)
     deep = Axis([(r[1], r[3]) for r in areas], [(r[1], r[3]) for r in rooms], MIN_DEEP)
     if not across.changed and not deep.changed:

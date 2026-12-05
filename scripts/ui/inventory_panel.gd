@@ -68,6 +68,21 @@ func select(id: StringName) -> void:
 		_refresh()
 
 
+## A tap or a click at `at` (the HUD's coordinates): on a cell, that item is chosen and, if it is
+## held, equipped. False anywhere else.
+func tap(at: Vector2) -> bool:
+	if not visible:
+		return false
+	for index in _cells.size():
+		if (_cells[index]["frame"] as Control).get_global_rect().has_point(at):
+			_selected = index
+			_refresh()
+			if player.has_item(selected_item()):
+				player.equip(selected_item())
+			return true
+	return false
+
+
 func _on_toggled(open: bool) -> void:
 	visible = open
 	if open:

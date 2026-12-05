@@ -171,6 +171,16 @@ func _draw() -> void:
 					Vector2(0.34, 0.5), Vector2(0.58, 0.2)], main)
 			_shape([Vector2(0.8, 0.14), Vector2(0.84, 0.18), Vector2(0.14, 0.94), Vector2(0.08, 0.9)],
 					Color(0.5, 0.45, 0.4), false)
+		ItemDB.IRON_BOOTS:
+			## A squat boot of plate, riveted, on a thick sole.
+			_shape([Vector2(0.24, 0.1), Vector2(0.6, 0.1), Vector2(0.6, 0.52), Vector2(0.92, 0.62),
+					Vector2(0.92, 0.82), Vector2(0.24, 0.82)], main)
+			_shape([Vector2(0.2, 0.82), Vector2(0.96, 0.82), Vector2(0.96, 0.95), Vector2(0.2, 0.95)],
+					main.darkened(0.55))
+			_shape([Vector2(0.24, 0.36), Vector2(0.6, 0.36), Vector2(0.6, 0.44), Vector2(0.24, 0.44)],
+					main.darkened(0.3), false)
+			for rivet in [Vector2(0.32, 0.2), Vector2(0.52, 0.2), Vector2(0.74, 0.7)]:
+				_shape(_circle(rivet, 0.035), main.lightened(0.5), false)
 		ItemDB.BOOTS:
 			_shape([Vector2(0.28, 0.08), Vector2(0.58, 0.08), Vector2(0.58, 0.56), Vector2(0.9, 0.68),
 					Vector2(0.9, 0.84), Vector2(0.28, 0.84)], main)

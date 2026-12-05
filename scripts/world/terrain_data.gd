@@ -40,8 +40,6 @@ var still_surface: float = -INF
 ## Tiles whose cliff tops carry a ledge: a stone lip with an invisible wall over it, so nobody
 ## walks, jumps or is knocked off there (WorldGenerator._mark_ledges, ChunkMesher.build).
 var ledge: PackedByteArray
-## The desert dungeon's stairwell, in tiles (WorldGenerator._carve_stairwell); empty elsewhere.
-var stairwell := Rect2i()
 ## The level this chunk's rim sits at, which is also its tier's ground level.
 var base_level: int = 0
 ## Ground level of the chunk beyond each side (+x, +z, -x, -z), or MAP_EDGE.
@@ -224,7 +222,7 @@ func bake() -> void:
 
 
 ## Whether a tile takes part in the smoothing: plain flat ground. Ramps, shores, pits, the river
-## and reserved tiles (ramp landings, the desert stairwell, bridge ends) keep square edges, since
+## and reserved tiles (ramp landings, bridge ends) keep square edges, since
 ## the way onto a ramp has to stay exactly as wide as the generator made it.
 func smooths(x: int, z: int) -> bool:
 	if not in_bounds(x, z):

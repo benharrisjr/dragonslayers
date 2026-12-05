@@ -38,7 +38,7 @@ const ANIM_FLY := "Flying"
 const FIRST_FLIGHT := 35.0
 const FLIGHT_GAP := Vector2(55.0, 90.0)
 const SPRAY_GAP := Vector2(5.0, 9.0)
-## Fire poured from the air: patches this far apart, starting this far ahead along the route.
+## Fire poured from the air: where it lands, this far apart, starting this far ahead along the route.
 const SPRAY_PATCHES := 4
 const SPRAY_AHEAD := 6.0
 const SPRAY_SPACING := 4.0
@@ -64,7 +64,12 @@ enum Flight { PERCHED, TOUR, HOME }
 ## Halved from 240 when every player attack went to one point, so the fight still takes about
 ## as many hits as it did.
 const MAX_HEALTH := 120
-## Below this fraction the dragon speeds up and its breath leaves more fire. A second gear
+## How long the arena breath pours, how often the host looks who is in it, and how soon the
+## same body can be burnt again (_burn_cone).
+const BREATH_POUR := 1.1
+const BREATH_TICK := 0.15
+const BREATH_EVERY := 0.6
+## Below this fraction the dragon speeds up. A second gear
 ## rather than a second moveset: the party has already learned the tells by then, and the fight
 ## should get harder without becoming a different fight.
 const ENRAGE_AT := 0.5
@@ -149,6 +154,23 @@ var _abilities: Dictionary = {}
 var _presence_timer: float = 0.0
 var _present_cache: Array = []
 var _visible_cache: bool = true
+## Posing (see _pose): how fast it is turning (radians a second, left positive), where it was
+## facing and how high it was last frame, where its head is turned (radians), whether its feet
+## are stepping round on the spot, a glance it is taking while nobody is about, and its lean in
+## the air.
+var _turn_rate: float = 0.0
+var _last_yaw: float = 0.0
+var _last_height: float = 0.0
+var _climb: float = 0.0
+var _look_yaw: float = 0.0
+var _look_pitch: float = 0.0
+var _stepping: bool = false
+var _glance := Vector2.ZERO
+var _glance_wait: float = 2.0
+var _bank: float = 0.0
+var _nose: float = 0.0
+var _life: float = 0.0
+var _walk_pace: float = 0.0
 
 
 func configure(centre: Vector3 = Vector3.ZERO, radius: float = 14.0) -> void:
@@ -177,6 +199,9 @@ func configure(centre: Vector3 = Vector3.ZERO, radius: float = 14.0) -> void:
 		_abilities[id] = _build_ability(id)
 	add_to_group("dragon")
 	died.connect(_on_died)
+	damaged.connect(_on_hurt)
+	_last_yaw = rotation.y
+	_last_height = global_position.y
 
 
 ## Attacks are AbilityData like everything else in the game, so they resolve through the same
@@ -539,7 +564,7 @@ func _net_play(id: String) -> void:
 	## Only the host resolves; clients run the clip purely so the animation matches.
 	_pending_hit = id if NetworkManager.is_host() else ""
 	if spec.get("fire", false):
-		_breathe_soon(float(spec["hit_at"]) / (ENRAGE_SPEED if enraged else 1.0))
+		_breathe_soon(DragonAnimator.BREATH_FIRE_AT / (ENRAGE_SPEED if enraged else 1.0))
 
 
 func _begin_clip(clip_name: String) -> void:
@@ -581,34 +606,39 @@ func _resolve(id: String) -> void:
 	if spec.get("nova", false):
 		var caught := CombatResolver.radius_targets(get_tree(), self, hit_centre(), ability.radius)
 		CombatResolver.apply(ability, self, caught, global_position)
+	elif spec.get("fire", false):
+		_burn_cone(ability)
 	else:
 		var struck := CombatResolver.arc_targets(get_tree(), self, global_position, facing, ability)
 		CombatResolver.apply(ability, self, struck, global_position)
 
-	if spec.get("fire", false):
-		_lay_fire(forward)
 
-
-## Fire is laid down the middle of the cone the breath just swept, so the ground that was
-## dangerous stays dangerous.
-func _lay_fire(forward: Vector3) -> void:
-	## More patches, because the cone is now long enough that three would leave big gaps between
-	## them and the fire would stop denying ground.
-	var patches := 8 if enraged else 5
-	var spacing: float = float(ATTACKS["breath"]["reach"]) / float(patches + 1)
-	for i in range(1, patches + 1):
-		var at := global_position + forward * (spacing * i)
-		if NetworkManager.is_networked():
-			_net_fire.rpc(at)
-		else:
-			_net_fire(at)
-
-
-@rpc("authority", "call_local", "reliable")
-func _net_fire(at: Vector3) -> void:
-	## Dropped onto the floor of the arena rather than wherever the dragon's origin happens to
-	## be, so a patch never hovers over the lip.
-	_ignite(Vector3(at.x, arena_centre.y, at.z), 2.6, false)
+## Host: the breath burns whoever is in its cone for as long as it pours (BREATH_POUR), a point
+## at a time, none more often than BREATH_EVERY: standing in it costs what a single blow of it
+## did (two points), stepping out of it early costs less.
+func _burn_cone(ability: AbilityData) -> void:
+	var tick := ability.duplicate() as AbilityData
+	tick.damage = 1
+	tick.knockback = ability.knockback * 0.4
+	tick.knockback_lift = ability.knockback_lift * 0.5
+	var last_hit := {}
+	var left := BREATH_POUR
+	while left > 0.0:
+		if not is_inside_tree() or is_dead:
+			return
+		var forward := -global_transform.basis.z
+		var now := Time.get_ticks_msec() / 1000.0
+		var caught: Array = []
+		for body in CombatResolver.arc_targets(get_tree(), self, global_position, forward, tick):
+			if now - float(last_hit.get(body.get_instance_id(), -INF)) >= BREATH_EVERY - 0.01:
+				last_hit[body.get_instance_id()] = now
+				caught.append(body)
+		if not caught.is_empty():
+			var struck: Array[Combatant] = []
+			struck.assign(caught)
+			CombatResolver.apply(tick, self, struck, global_position)
+		await get_tree().create_timer(BREATH_TICK).timeout
+		left -= BREATH_TICK
 
 
 # --- flying ----------------------------------------------------------------------------------
@@ -730,8 +760,8 @@ func _fly(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, wanted, minf(1.0, 3.0 * delta))
 
 
-## Every peer: a breath from the air. The head curls down, the fire pours, and the patches catch
-## a moment later where it lands.
+## Every peer: a breath from the air. The head curls down and the fire pours; where it lands,
+## the host burns whoever is there (_scorch). Nothing is left burning on the ground.
 @rpc("authority", "call_local", "reliable")
 func _net_spray(points: PackedVector3Array) -> void:
 	_air_clip_time = 0.0
@@ -741,20 +771,24 @@ func _net_spray(points: PackedVector3Array) -> void:
 		var at := points[index]
 		var stream := FlameStream.new()
 		GameWorld.effects_root(get_tree()).add_child(stream)
-		get_tree().create_timer(0.55 + index * 0.08).timeout.connect(func() -> void:
+		get_tree().create_timer(DragonAnimator.AIR_BREATH_FIRE_AT + index * 0.08).timeout.connect(func() -> void:
 			if is_instance_valid(stream):
 				stream.pour(mouth_position, at, 1.4))
 		get_tree().create_timer(land_after + index * 0.12).timeout.connect(func() -> void:
 			if is_inside_tree():
-				_ignite(at, SPRAY_RADIUS, true))
+				_scorch(at))
 
 
 ## Where the fire comes from: between the jaws.
 func mouth_position() -> Vector3:
 	if skeleton != null:
-		var jaw := skeleton.find_bone(DragonAnimator.JAW)
-		if jaw >= 0:
-			return skeleton.global_transform * skeleton.get_bone_global_pose(jaw).origin
+		## The front of the mouth, carried by the head as it is posed (DragonAnimator.MOUTH_AT).
+		var head := skeleton.find_bone(DragonAnimator.HEAD)
+		if head >= 0:
+			var pose := poser.head_pose if poser != null and poser.head_posed \
+					else skeleton.get_bone_global_pose(head)
+			return skeleton.global_transform * (pose
+					* (skeleton.get_bone_global_rest(head).affine_inverse() * DragonAnimator.MOUTH_AT))
 	return global_position + Vector3.UP * 4.0 - global_transform.basis.z * 6.0
 
 
@@ -763,26 +797,36 @@ func _roar() -> void:
 
 
 ## The arena breath: a roar as it rears, then flame from the jaws down the cone as it strikes.
-func _breathe_soon(strike_at: float) -> void:
+## `fire_in` seconds from now, when the clip has the head down and the jaws open.
+func _breathe_soon(fire_in: float) -> void:
 	_roar()
-	await get_tree().create_timer(maxf(strike_at - 0.15, 0.0)).timeout
+	await get_tree().create_timer(maxf(fire_in, 0.0)).timeout
 	if not is_inside_tree() or is_dead:
 		return
 	var forward := -global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
 	var reach: float = ATTACKS["breath"]["reach"]
-	for index in 3:
-		var stream := FlameStream.new()
-		GameWorld.effects_root(get_tree()).add_child(stream)
-		var at := global_position + forward * reach * (0.3 + 0.3 * index)
-		stream.pour(mouth_position, Vector3(at.x, arena_centre.y, at.z), 2.0)
+	var arc: float = ATTACKS["breath"]["arc"]
+	## One stream down the whole cone, as wide where it lands as the cone is there.
+	var at := global_position + forward * reach * 0.85
+	var stream := FlameStream.new()
+	GameWorld.effects_root(get_tree()).add_child(stream)
+	stream.pour(mouth_position, Vector3(at.x, arena_centre.y, at.z),
+			reach * 0.85 * tan(deg_to_rad(arc * 0.5)), BREATH_POUR)
 
 
-func _ignite(at: Vector3, radius: float, scenery: bool) -> void:
-	var patch := FirePatch.new()
-	GameWorld.effects_root(get_tree()).add_child(patch)
-	patch.ignite(at, radius, Combatant.Faction.PLAYER, scenery)
+## Host: fire from the air landing at `at` burns whoever is within SPRAY_RADIUS of it, a point.
+func _scorch(at: Vector3) -> void:
+	if not NetworkManager.is_host():
+		return
+	var tick := (_abilities["breath"] as AbilityData).duplicate() as AbilityData
+	tick.damage = 1
+	tick.knockback *= 0.4
+	tick.knockback_lift *= 0.5
+	var caught := CombatResolver.radius_targets(get_tree(), self, at, SPRAY_RADIUS)
+	if not caught.is_empty():
+		CombatResolver.apply(tick, self, caught, at)
 
 
 ## The shadow follows it over the ground, larger and fainter the higher it is.
@@ -820,23 +864,121 @@ func take_damage(amount: int, from_position: Vector3, knockback: float,
 
 # --- posing -----------------------------------------------------------------------------------
 
-## The model's own loop underneath -- flying, walking or idling -- and the clip's offsets on top.
-func _pose(_delta: float) -> void:
+## The model's own loop underneath -- flying, walking or idling, played at the pace it is moving
+## -- and DragonPoser's layers on top: the clip, where it is looking, its lean into a turn, and
+## the slow life of it breathing.
+func _pose(delta: float) -> void:
 	if skeleton == null or poser == null:
 		return
-	if state != State.DEAD:
+	if delta > 0.0:
+		_track_motion(delta)
+	var ground_speed := Vector2(velocity.x, velocity.z).length()
+	if state != State.DEAD and animation_player != null:
+		## Turning on the spot, it steps round rather than spinning on its feet.
+		_stepping = _clip == "" and not is_flying() and ground_speed <= 0.6 \
+				and absf(_turn_rate) > (0.2 if _stepping else 0.35)
 		if is_flying():
 			_play(ANIM_FLY)
-		elif Vector2(velocity.x, velocity.z).length() > 0.6:
+			## Beats harder climbing, slower as it glides down.
+			animation_player.speed_scale = clampf(1.0 + _climb * 0.08, 0.6, 1.5)
+		elif ground_speed > 0.6 or _stepping:
 			_play(ANIM_WALK)
+			## At the pace its feet are moving, so they do not slide over the ground.
+			animation_player.speed_scale = clampf(maxf(ground_speed / _pace(),
+					absf(_turn_rate) / 1.2), 0.45, 1.6)
 		else:
 			_play(ANIM_IDLE)
+			animation_player.speed_scale = 0.92 + 0.1 * sin(_life * 0.37)
 	if _clip != "":
-		poser.offsets = DragonAnimator.sample(_clip, _clip_time)
+		poser.clip = DragonAnimator.sample_lagged(_clip, _clip_time)
 	elif _air_clip_time >= 0.0:
-		poser.offsets = DragonAnimator.sample("air_breath", _air_clip_time)
+		poser.clip = DragonAnimator.sample_lagged("air_breath", _air_clip_time)
 	else:
-		poser.offsets = {}
+		poser.clip = {}
+	poser.alive = 0.0 if state == State.DEAD else 0.4 if poser.clip.size() > 0 \
+			else 0.5 if is_flying() else 1.0
+	poser.turn_rate = _turn_rate * (0.4 if is_flying() else 1.0)
+	poser.carry = 0.0 if is_flying() or state == State.DEAD else 1.0
+	_aim_head(delta)
+	## Banks into a turn on the wing and lifts its nose to climb. The model faces +Z, the game
+	## -Z, so both turn the other way round on it.
+	if _model != null:
+		_model.rotation.z = -_bank
+		_model.rotation.x = -_nose
+
+
+## How fast it turns and climbs, for the poses: worked out from how it moved since last time, so
+## it is the same on every peer. A jump (landing on the perch, a reset) is not a turn.
+func _track_motion(delta: float) -> void:
+	_life += delta
+	var step := wrapf(rotation.y - _last_yaw, -PI, PI)
+	_last_yaw = rotation.y
+	if absf(step) > 0.5:
+		step = 0.0
+	_turn_rate = lerpf(_turn_rate, step / delta, minf(1.0, 8.0 * delta))
+	var rise := global_position.y - _last_height
+	_last_height = global_position.y
+	if absf(rise) > 3.0:
+		rise = 0.0
+	_climb = lerpf(_climb, rise / delta, minf(1.0, 4.0 * delta))
+	var flying := is_flying()
+	_bank = lerpf(_bank, clampf(_turn_rate * 0.45, -0.6, 0.6) if flying else 0.0, minf(1.0, 3.0 * delta))
+	_nose = lerpf(_nose, clampf(atan2(_climb, DragonFlight.SPEED), -0.35, 0.35) if flying else 0.0,
+			minf(1.0, 3.0 * delta))
+
+
+## Turns its head toward whoever is nearest on the summit (on every peer: the same players are
+## there for all of them), or, with nobody about, glances round now and then. An attack has most
+## of the say over the neck, so the look is turned down under one.
+func _aim_head(delta: float) -> void:
+	var yaw := 0.0
+	var pitch := 0.0
+	var nearest: Node3D = null
+	var nearest_distance := INF
+	if state != State.DEAD and not is_flying():
+		for body: Node3D in _present_cache:
+			if not is_instance_valid(body):
+				continue
+			var distance := global_position.distance_to(body.global_position)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest = body
+	var neck := skeleton.find_bone(DragonAnimator.NECK[0])
+	if nearest != null and neck >= 0:
+		var local := skeleton.global_transform.affine_inverse() * (nearest.global_position + Vector3.UP)
+		var way := local - skeleton.get_bone_global_pose(neck).origin
+		yaw = atan2(way.x, way.z)
+		pitch = atan2(way.y, Vector2(way.x, way.z).length())
+	elif state != State.DEAD and not is_flying():
+		_glance_wait -= delta
+		if _glance_wait <= 0.0:
+			_glance_wait = randf_range(2.5, 6.0)
+			_glance = Vector2(randf_range(-0.8, 0.8), randf_range(-0.15, 0.25)) \
+					if randf() < 0.7 else Vector2.ZERO
+		yaw = _glance.x
+		pitch = _glance.y
+	var weight := 0.5 if not poser.clip.is_empty() else 1.0
+	var follow := minf(1.0, 5.0 * delta) if delta > 0.0 else 1.0
+	_look_yaw = lerp_angle(_look_yaw, yaw * weight, follow)
+	_look_pitch = lerpf(_look_pitch, pitch * weight * 0.6, follow)
+	poser.look_yaw = _look_yaw
+	poser.look_pitch = _look_pitch
+
+
+## Metres a second the walk loop covers at its own speed: its planted feet move 1.6 skeleton units
+## a second, and the skeleton is scaled into the world.
+func _pace() -> float:
+	if _walk_pace <= 0.0:
+		_walk_pace = 1.6 * skeleton.global_transform.basis.get_scale().x
+	return maxf(_walk_pace, 0.1)
+
+
+## Every peer: a blow lands, and it flinches away from it.
+func _on_hurt(amount: int, from_position: Vector3) -> void:
+	if poser == null or skeleton == null or is_flying() or state == State.DEAD:
+		return
+	var toward := skeleton.global_transform.basis.inverse() * (from_position - global_position)
+	poser.kick(toward, clampf(0.6 + amount * 0.4, 0.6, 1.6))
 
 
 ## Skips posing entirely when nobody can see it. The dragon is visible from most of the map, so

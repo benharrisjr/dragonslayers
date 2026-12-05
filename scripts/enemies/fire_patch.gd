@@ -125,6 +125,8 @@ func burn_once() -> void:
 		var chunk := Chunk.containing(get_tree(), global_position)
 		if chunk != null:
 			chunk.burn_near(global_position, radius)
+		## And a cold torch down a dungeon catches from it.
+		DungeonTorch.light_near(get_tree(), global_position, radius)
 
 
 func _build_visual() -> void:

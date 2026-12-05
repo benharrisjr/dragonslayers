@@ -249,6 +249,9 @@ var _mug_froth: CPUParticles3D
 var _stun_left: float = 0.0
 ## The rock held overhead by the power glove, on every peer; null with empty hands.
 var carried: Node3D
+## The stone block being walked into (PushBlock), and for how long.
+var _pushing: PushBlock
+var _push_time: float = 0.0
 ## Bugs caught and not yet spent. Personal, and kept through death.
 var bugs: int = 0
 
@@ -567,6 +570,10 @@ func _move(delta: float) -> void:
 	## On a raft the river carries you: the current is added to wherever you steer, and letting
 	## go of the stick drifts you downstream rather than stopping you.
 	var current := (_river["flow"] as Vector3) * RAFT_CURRENT if is_rafting() else Vector3.ZERO
+	## Over a dungeon's chasm the wind carries a walker the same way, harder than they can walk
+	## against it. A dash takes no notice (it sets the pace itself, below), nor do iron boots.
+	if not has_item(ItemDB.IRON_BOOTS):
+		current += Dungeon.wind_at(get_tree(), global_position)
 	var desired := direction * target_speed + current
 	velocity.x = move_toward(velocity.x, desired.x, accel * control * delta)
 	velocity.z = move_toward(velocity.z, desired.z, accel * control * delta)
@@ -601,6 +608,7 @@ func _move(delta: float) -> void:
 	clamp_speed()
 	_pass_under_bridges()
 	move_and_slide()
+	_push_blocks(direction, delta)
 
 	## Face the target while one is selected, otherwise face the way you are going. Facing the
 	## target is what makes clicking an enemy feel like committing to it.
@@ -633,6 +641,14 @@ func _check_fall(delta: float) -> void:
 		else:
 			_report_swept.rpc_id(1)
 		GameSfx.play_at(&"splash", global_position)
+		respawn_at(_safe_position)
+		return
+	## Down a pit in a dungeon room (RoomFloor): put back on the near side, a heart down.
+	if Dungeon.fallen(get_tree(), global_position):
+		if NetworkManager.is_host():
+			_report_fell()
+		else:
+			_report_fell.rpc_id(1)
 		respawn_at(_safe_position)
 		return
 	## Down at the lake portal on a dive: into the lake's dungeon.
@@ -960,7 +976,7 @@ func add_gold(amount: int) -> void:
 	gem_collected.emit(amount)
 
 
-## Opens the nearest chest in reach. Deliberately a separate button from attack: swinging a
+## Opens the nearest chest in reach, or else a dungeon door. Deliberately a separate button from attack: swinging a
 ## sword at a chest you meant to open, or opening a chest while a skeleton closes in, are both
 ## worse than one extra key.
 func _interact() -> void:
@@ -968,7 +984,7 @@ func _interact() -> void:
 	var best_distance := TreasureChest.INTERACT_RADIUS
 	for node in get_tree().get_nodes_in_group("chests"):
 		var chest := node as TreasureChest
-		if chest == null or chest.is_open:
+		if chest == null or chest.is_open or chest.concealed:
 			continue
 		var distance := global_position.distance_to(chest.global_position)
 		if distance < best_distance:
@@ -976,6 +992,10 @@ func _interact() -> void:
 			best = chest
 	if best != null:
 		best.try_open(self)
+	elif DungeonDoor.reachable(get_tree(), global_position) != null:
+		DungeonDoor.reachable(get_tree(), global_position).try_open(self)
+	elif DungeonTorch.reachable(get_tree(), global_position) != null:
+		DungeonTorch.reachable(get_tree(), global_position).try_light(self)
 	elif Shop.in_reach(get_tree(), global_position) != null:
 		set_shop_open(true, Shop.in_reach(get_tree(), global_position))
 	else:
@@ -984,6 +1004,48 @@ func _interact() -> void:
 
 
 # --- dungeons ---------------------------------------------------------------------------------
+
+## Owner side: walking into a face of a stone block, and on walking into it, for long enough,
+## shoves it (PushBlock). `direction` is the way the stick is pushing.
+func _push_blocks(direction: Vector3, delta: float) -> void:
+	var block: PushBlock = null
+	var way := Vector3.ZERO
+	if direction.length_squared() > 0.25 and carried == null and is_on_floor() and not _dashing:
+		for index in get_slide_collision_count():
+			var hit := get_slide_collision(index)
+			var against := hit.get_collider() as PushBlock
+			var normal := -hit.get_normal()
+			normal.y = 0.0
+			if against != null and normal.length() > 0.5 \
+					and direction.normalized().dot(normal.normalized()) > 0.75:
+				block = against
+				way = PushBlock.axis_of(normal)
+		## Pressed flat against a block, the body no longer slides into it, so it may not be
+		## among this frame's collisions at all: look straight ahead for it.
+		if block == null and is_on_wall():
+			var ahead := direction.normalized()
+			var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.6,
+					global_position + Vector3.UP * 0.6 + ahead * 0.8)
+			query.collision_mask = Combatant.LAYER_WORLD
+			query.exclude = [get_rid()]
+			var hit := get_world_3d().direct_space_state.intersect_ray(query)
+			var against := hit.get("collider") as PushBlock
+			if against != null:
+				var normal := -(hit["normal"] as Vector3)
+				normal.y = 0.0
+				if normal.length() > 0.5 and ahead.dot(normal.normalized()) > 0.75:
+					block = against
+					way = PushBlock.axis_of(normal)
+	if block == null or block != _pushing:
+		_push_time = 0.0
+	_pushing = block
+	if block == null:
+		return
+	_push_time += delta
+	if _push_time >= PushBlock.PUSH_TIME:
+		_push_time = -PushBlock.SLIDE_TIME
+		block.request_push(way)
+
 
 ## Owner side: through the door and down into a dungeon. Each player moves their own body, which
 ## their synchroniser carries to everyone else; nobody else is dragged along.
@@ -994,6 +1056,10 @@ func enter_dungeon(dungeon: Dungeon) -> bool:
 	var entrance := DungeonEntrance.for_dungeon(get_tree(), dungeon.dungeon_id)
 	var falls := entrance != null and entrance.kind == DungeonEntrance.Kind.WELL
 	_go_through_door(dungeon.entry_position(), falls)
+	## Facing into the place, away from the way back out.
+	if dungeon.exit_door() != null:
+		var ahead := dungeon.exit_door().global_basis.z
+		rotation.y = atan2(ahead.x, ahead.z)
 	return true
 
 
@@ -1300,6 +1366,13 @@ func is_showcasing() -> bool:
 
 
 # --- gear -------------------------------------------------------------------------------------
+
+## Iron boots keep their wearer's feet: no blow, gust or shove moves them.
+func apply_knockback(direction: Vector3, force: float, lift: float) -> void:
+	if has_item(ItemDB.IRON_BOOTS):
+		return
+	super(direction, force, lift)
+
 
 func has_item(id: StringName) -> bool:
 	return gear.has(id)
@@ -1943,7 +2016,7 @@ func lift_rock() -> bool:
 	if found.is_empty():
 		return false
 	_glove_cooldown = GLOVE_COOLDOWN
-	var chunk_path := (found["chunk"] as Chunk).get_path()
+	var chunk_path := (found["chunk"] as LootArea).get_path()
 	if NetworkManager.is_networked():
 		_request_lift.rpc_id(1, chunk_path, found["index"])
 	else:
@@ -1960,7 +2033,7 @@ func lift_crate() -> bool:
 	if found.is_empty():
 		return false
 	_glove_cooldown = GLOVE_COOLDOWN
-	var chunk_path := (found["chunk"] as Chunk).get_path()
+	var chunk_path := (found["chunk"] as LootArea).get_path()
 	if NetworkManager.is_networked():
 		_request_lift.rpc_id(1, chunk_path, found["index"])
 	else:
@@ -1972,7 +2045,7 @@ func lift_crate() -> bool:
 func _request_lift(chunk_path: NodePath, index: int) -> void:
 	if not NetworkManager.is_host() or is_dead or carried != null:
 		return
-	var chunk := get_node_or_null(chunk_path) as Chunk
+	var chunk := get_node_or_null(chunk_path) as LootArea
 	if chunk == null or not chunk.can_lift(index) \
 			or not (chunk.is_crate(index) or has_item(ItemDB.GLOVE)):
 		return
@@ -1986,7 +2059,7 @@ func _request_lift(chunk_path: NodePath, index: int) -> void:
 func _net_lift(chunk_path: NodePath, index: int) -> void:
 	if not _sent_by_host():
 		return
-	var chunk := get_node_or_null(chunk_path) as Chunk
+	var chunk := get_node_or_null(chunk_path) as LootArea
 	var rock := chunk.lift_prop(index) if chunk != null else null
 	if rock == null:
 		return

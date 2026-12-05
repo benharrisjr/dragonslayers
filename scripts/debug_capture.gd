@@ -96,6 +96,9 @@ var arms_view: String = ""
 ## `--capture-dragon=fly@<seconds>`: send it on a flight, stand the player under the route a
 ## little ahead of it, and photograph it that many seconds into the flight, breathing fire.
 var dragon_view: String = ""
+## `--capture-breath-at=<seconds>`: with `--capture-dragon=breath@...`, how far into its fire the
+## photograph is taken.
+var breath_at: float = 0.6
 ## `--capture-charge=aura`: line the local players up fully charged. `=release`: line them up
 ## and let every charged attack go a moment before the photograph.
 var charge_view: String = ""
@@ -108,9 +111,20 @@ var _dropped: bool = false
 var _rafted: bool = false
 var _charge_released: bool = false
 var _dragon_started: bool = false
+## `--capture-dragon=fight@SECONDS`: every local hero, played by a script, fights the dragon on
+## its summit, shown in the first player's pane, full screen.
+var _fighters: Array[PlayerCharacter] = []
+var _fight_side: float = 0.0
+var _fight_swing: Dictionary = {}
 var _armored: bool = false
 var _walk_step: int = 0
 var _thrown: bool = false
+## `--capture-touch` (with `--touch`): fingers made up by a script work the first pane's touch
+## controls before the photograph -- one walks on the stick, another taps the sword and then
+## Gear -- and what came of it is printed.
+var touch: bool = false
+var _touch_step: int = 0
+var _touch_from := Vector3.ZERO
 var _geared: bool = false
 var _rock_step: int = 0
 
@@ -128,6 +142,8 @@ func _process(delta: float) -> void:
 	if lobby:
 		lobby = false
 		_fill_lobby()
+	if touch:
+		_drive_touch()
 	if map and _elapsed > delay - 1.0:
 		map = false
 		(get_parent() as Main).toggle_map()
@@ -434,6 +450,9 @@ func _fill_lobby() -> void:
 		return
 	var saved := SaveManager.list_worlds()
 	screen._choose_world(saved[0].id if not saved.is_empty() else LobbyScreen.NEW_WORLD)
+	## `=default`: the seat step as it opens, one player seated.
+	if lobby_view == "default":
+		return
 	## Seats open to input after a short delay; these are not input, so they go straight in.
 	var picks: Array[StringName] = [&"knight", &"mage", &"archer", &"barbarian"]
 	var devices: Array[int] = [PlayerBindings.KEYBOARD, 0, 1, 2]
@@ -603,8 +622,8 @@ func _stand_in_room() -> void:
 		var at := room.entry_position()
 		var spot := parts[1].split(",") if parts.size() > 1 else PackedStringArray()
 		## `<id>:door` stands by its locked door, on the side it is come to from.
-		if parts.size() > 1 and parts[1] == "door" and not room.doors.is_empty():
-			var door := room.doors[0]
+		if parts.size() > 1 and parts[1] == "door" and not room.locks.is_empty():
+			var door := room.locks[0]
 			var link := room.links[door.link]
 			var near := room.steps_from(room.area_at(at), [door.link])
 			var side: int = link["a"] if near.has(link["a"]) else link["b"]
@@ -619,10 +638,18 @@ func _stand_in_room() -> void:
 					room.visited[area] = true
 		if spot.size() == 2:
 			at = room.to_global(Vector3(float(spot[0]), 0.3, float(spot[1])))
+			var area := room.area_at(at)
+			if area >= 0:
+				at.y += room.area_floor[area]
 		hero.global_position = at + Vector3.UP * 0.2
 		camera.yaw = 0.0
 		if parts.size() > 2 and parts[2].is_valid_float():
 			camera.pitch = float(parts[2])
+		## Going down drops the view behind the hero (PlayerCamera._go_down): put it back as asked
+		## once that has happened.
+		if parts.size() > 2 and parts[2].is_valid_float():
+			var view := Vector3(camera.yaw, camera.pitch, float(PlayerCamera.Preset.BEHIND))
+			get_tree().create_timer(0.3).timeout.connect(func() -> void: camera.restore_view(view))
 	print("capture: room %s at %s" % [room.dungeon_id, hero.global_position])
 	hero.velocity = Vector3.ZERO
 	hero.reset_physics_interpolation()
@@ -705,6 +732,59 @@ func _line_up_armored() -> void:
 		hero.reset_physics_interpolation()
 
 
+func _finger(index: int, at: Vector2, pressed: bool, drag: bool = false) -> void:
+	## `at` is on the canvas; events arrive in window pixels.
+	var where := get_viewport().get_final_transform() * at
+	if drag:
+		var moved := InputEventScreenDrag.new()
+		moved.index = index
+		moved.position = where
+		Input.parse_input_event(moved)
+		return
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = where
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func _drive_touch() -> void:
+	var main := get_parent() as Main
+	if main.split_screen == null or main.split_screen.huds.is_empty() or PlayerRegistry.local_pids().is_empty():
+		return
+	var split := main.split_screen
+	var hud := split.huds[0]
+	var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+	if hud.touch == null or hero == null:
+		return
+	var pane := split.panes[0]
+	var stick := pane.position + Vector2(220, pane.size.y - 200)
+	var steps: Array[float] = [3.0, 2.9, 1.6, 1.5, 1.3, 1.0, 0.9]
+	if _touch_step >= steps.size() or _elapsed < delay - steps[_touch_step]:
+		return
+	match _touch_step:
+		0:
+			_touch_from = hero.global_position
+			_finger(0, stick, true)
+		1:
+			_finger(0, stick + Vector2(120, -60), false, true)
+		2:
+			print("touch: stick %s, walked %.2f m" % [hud.touch.stick_vector(),
+					hero.global_position.distance_to(_touch_from)])
+			_finger(1, pane.position + hud.slot_rect(0).get_center() * SplitScreen.HUD_SCALE, true)
+		3:
+			print("touch: sword button held %s" % Input.is_action_pressed("p%d_item_1" % hero.slot()))
+			_finger(1, Vector2.ZERO, false)
+		4:
+			print("touch: sword button held %s" % Input.is_action_pressed("p%d_item_1" % hero.slot()))
+			_finger(1, pane.position + hud.touch.button_rect(1).get_center() * SplitScreen.HUD_SCALE, true)
+		5:
+			_finger(1, Vector2.ZERO, false)
+		6:
+			print("touch: gear panel open %s" % hero.inventory_open)
+	_touch_step += 1
+
+
 func _drive_dragon() -> void:
 	var main := get_parent() as Main
 	if main.world == null or main.world.dragon == null or PlayerRegistry.local_pids().is_empty():
@@ -715,6 +795,9 @@ func _drive_dragon() -> void:
 		return
 	var parts := dragon_view.split("@")
 	var what := parts[0]
+	if what == "fight":
+		_drive_fight(main, dragon, float(parts[1]) if parts.size() > 1 else 12.0)
+		return
 	var at := float(parts[1]) if parts.size() > 1 else 1.0
 	var camera := main.split_screen.cameras[0] as PlayerCamera
 	if what == "fly":
@@ -750,14 +833,117 @@ func _drive_dragon() -> void:
 		dragon._clip = ""
 		dragon._air_clip_time = at if what == "air_breath" else -1.0
 		dragon._play(Dragon.ANIM_FLY, 0.0)
-		dragon.poser.offsets = DragonAnimator.sample("air_breath", at) if what == "air_breath" else {}
+		dragon.poser.clip = DragonAnimator.sample_lagged("air_breath", at) if what == "air_breath" else {}
 		dragon._model.position.y = 6.0
 	else:
 		dragon._clip = "" if what == "rest" else what
-		dragon._clip_time = at
+		## A negative time plays the clip over and over, a pause between, for a film of it.
+		dragon._clip_time = at if at >= 0.0 \
+				else minf(fposmod(_elapsed - 1.5, DragonAnimator.duration(what) + 0.9), DragonAnimator.duration(what))
 		dragon._pose(0.0)
+		## The breath pours its fire as well, photographed partway through.
+		if what == "breath" and not _thrown and _elapsed > 1.0:
+			_thrown = true
+			dragon._breathe_soon(0.0)
+			delay = _elapsed + 0.15 + breath_at
 	var forward := -dragon.global_transform.basis.z
 	hero.global_position = dragon.global_position + forward * 16.0 + Vector3.RIGHT * 6.0
 	hero.velocity = Vector3.ZERO
 	var look := dragon.global_position - hero.global_position
 	camera.yaw = atan2(-look.x, -look.z)
+	if what == "breath" or at < 0.0:
+		## Low, to see the stream along the ground.
+		camera.pitch = 24.0
+
+
+func _drive_fight(main: Main, dragon: Dragon, seconds: float) -> void:
+	var camera := main.split_screen.cameras[0] as PlayerCamera
+	if _fighters.is_empty():
+		if _elapsed < 1.0:
+			return
+		for pid in PlayerRegistry.local_pids():
+			var body := PlayerRegistry.body_of(pid) as PlayerCharacter
+			if body != null:
+				_fighters.append(body)
+		## The first pane, full screen; the others not drawn.
+		var split := main.split_screen
+		for index in split.panes.size():
+			var pane := split.panes[index]
+			var viewport := pane.get_child(0) as SubViewport
+			if index > 0:
+				pane.visible = false
+				viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+				continue
+			pane.position = Vector2.ZERO
+			pane.size = split.get_viewport_rect().size
+			viewport.size_2d_override = Vector2i(pane.size / SplitScreen.HUD_SCALE)
+		## They come at it from the side the camera looks from.
+		var back := Vector3(dragon.global_position - dragon.arena_centre).normalized()
+		_fight_side = atan2(-dragon.global_transform.basis.z.x, -dragon.global_transform.basis.z.z)
+		for index in _fighters.size():
+			var hero := _fighters[index]
+			hero.global_position = _fight_spot(dragon, index, 11.0) + Vector3.UP * 1.0
+			hero.velocity = Vector3.ZERO
+			hero.reset_physics_interpolation()
+			_fight_swing[hero] = 0.6 + index * 0.35
+		delay = _elapsed + seconds
+		print("capture: %d heroes fight the dragon (%s)" % [_fighters.size(), back])
+	var look := dragon.global_position - _fighters[0].global_position
+	look.y = 0.0
+	camera.yaw = lerp_angle(camera.yaw, atan2(-look.x, -look.z), 0.03)
+	camera.pitch = 30.0
+	var time := _elapsed
+	for index in _fighters.size():
+		var hero := _fighters[index]
+		if hero.is_dead:
+			continue
+		## Kept on their feet, so the fight goes on for the length of the clip.
+		if hero.health < 3:
+			hero.health = hero.max_health
+		## And on the summit: thrown off it, a hero is stood back at the edge.
+		var out := hero.global_position - dragon.arena_centre
+		if hero.global_position.y < dragon.arena_centre.y - 1.5 \
+				or Vector2(out.x, out.z).length() > dragon.arena_radius - 0.5:
+			hero.global_position = _fight_spot(dragon, index, 12.0, time) + Vector3.UP * 0.5
+			hero.velocity = Vector3.ZERO
+			hero.knockback_time = 0.0
+			hero.reset_physics_interpolation()
+		var slot := PlayerRegistry.slot_of(hero.pid)
+		## Darting in to strike and back out, each to its own rhythm, round the front of it.
+		var reach := 6.5 + 3.0 * sin(time * (1.1 + index * 0.23) + index * 1.7)
+		var spot := _fight_spot(dragon, index, reach, time)
+		var way := spot - hero.global_position
+		way.y = 0.0
+		var wish := Vector2.ZERO
+		if way.length() > 0.6:
+			var local := Basis(Vector3.UP, -hero.camera_yaw) * way.normalized()
+			wish = Vector2(local.x, -local.z)
+		Input.action_press("p%d_right" % slot, maxf(wish.x, 0.0))
+		Input.action_press("p%d_left" % slot, maxf(-wish.x, 0.0))
+		Input.action_press("p%d_up" % slot, maxf(wish.y, 0.0))
+		Input.action_press("p%d_down" % slot, maxf(-wish.y, 0.0))
+		for action in ["right", "left", "up", "down"]:
+			if Input.get_action_strength("p%d_%s" % [slot, action]) <= 0.0:
+				Input.action_release("p%d_%s" % [slot, action])
+		_fight_swing[hero] = float(_fight_swing[hero]) - get_process_delta_time()
+		var to_dragon := dragon.global_position - hero.global_position
+		to_dragon.y = 0.0
+		if float(_fight_swing[hero]) <= 0.0 and to_dragon.length() < 9.0:
+			hero.rotation.y = atan2(to_dragon.x, to_dragon.z)
+			var used := hero.use_ability(0 if (index + int(time)) % 4 == 0 else -1)
+			_fight_swing[hero] = 0.5 + 0.25 * index if used else 0.1
+
+
+## Where hero `index` of the party stands, `reach` from the dragon, the party spread round the
+## front of it and sweeping slowly to and fro.
+func _fight_spot(dragon: Dragon, index: int, reach: float, time: float = 0.0) -> Vector3:
+	var count := maxi(_fighters.size(), 1)
+	var angle := _fight_side + deg_to_rad(-75.0 + 150.0 * (index + 0.5) / count) \
+			+ 0.35 * sin(time * 0.4 + index)
+	var spot := dragon.global_position + Vector3(sin(angle), 0.0, cos(angle)) * reach
+	var off := spot - dragon.arena_centre
+	off.y = 0.0
+	if off.length() > dragon.arena_radius - 2.0:
+		spot = dragon.arena_centre + off.normalized() * (dragon.arena_radius - 2.0)
+		spot.y = dragon.global_position.y
+	return spot

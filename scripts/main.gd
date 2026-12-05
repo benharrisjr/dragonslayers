@@ -117,6 +117,8 @@ func _handle_command_line() -> void:
 		PostProcess.lens_flare = false
 	if args.has("no-weather"):
 		Weather.enabled = false
+	## `--sight-cones`: every monster's cone of sight drawn on the floor (Monster.show_sight).
+	Monster.show_sight = args.has("sight-cones")
 	## `--ducks`: the first rubber duck comes down the river within a few seconds.
 	RiverDucks.soon = args.has("ducks")
 	## `--snow=0.2` holds winter's snow at that intensity (0 to 1) rather than letting it swing.
@@ -182,6 +184,7 @@ func _handle_command_line() -> void:
 		capture.name = "DebugCapture"
 		capture.path = args["capture"]
 		capture.delay = float(args.get("capture-delay", "5"))
+		capture.touch = args.has("capture-touch")
 		capture.follow_up = int(args.get("capture-count", "0"))
 		capture.overview = args.has("capture-overview")
 		capture.overview_focus = String(args.get("capture-overview", ""))
@@ -211,6 +214,7 @@ func _handle_command_line() -> void:
 		capture.walk = args.has("capture-walk")
 		capture.armor = int(args.get("capture-armor", "-1"))
 		capture.dragon_view = String(args.get("capture-dragon", ""))
+		capture.breath_at = float(args.get("capture-breath-at", "0.6"))
 		capture.charge_view = String(args.get("capture-charge", ""))
 		capture.raft = args.has("capture-raft")
 		capture.drop_in = args.has("capture-dropin")
@@ -631,8 +635,14 @@ func _on_match_started(world_seed: int) -> void:
 ## Takes the loading screen away once the new world's first frames have been drawn under it.
 func _lift_loading_when_warm(serial: int) -> void:
 	if loading == null:
+		## Started without one (a run from the command line): the pictures all the same.
+		DungeonAtlas.photograph(get_tree())
 		return
 	loading.set_progress(1.0, "Lighting the lanterns")
+	## The dungeon map's pictures of the rooms, while nothing else is to be seen.
+	await DungeonAtlas.photograph(get_tree())
+	if serial != _match_serial:
+		return
 	var began := Time.get_ticks_msec()
 	var calm := 0
 	while calm < WARM_FRAMES and Time.get_ticks_msec() - began < WARM_LIMIT * 1000.0:
@@ -843,6 +853,11 @@ func toggle_map() -> void:
 			move_child(map_screen, split_screen.get_index() + 1)
 		map_screen.setup(world)
 	map_screen.toggle()
+
+
+## The pause menu, for a button on the screen (TouchControls).
+func toggle_options() -> void:
+	_toggle_options()
 
 
 func _toggle_options() -> void:

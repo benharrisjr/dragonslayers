@@ -88,8 +88,9 @@ func _run() -> void:
 	_expect(not main.lobby.is_in_group(PadCursor.BLOCK_GROUP), "the seat step keeps the pad cursor")
 	await _wait(0.5)
 
-	await _tap(JOY_BUTTON_A)
-	_expect(main.lobby.seats() == ([DEVICE] as Array[int]), "A claims player 1 for that pad")
+	_expect(main.lobby.seats() == ([DEVICE] as Array[int])
+			and main.lobby.heroes() == ([&"knight"] as Array[StringName]),
+			"the pad that got here is player 1 already, a hero picked")
 	await _shot("3_lobby_seats")
 	await _tap(JOY_BUTTON_B)
 	_expect(main.lobby.seats().is_empty(), "B gives the seat back")

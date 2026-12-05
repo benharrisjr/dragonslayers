@@ -29,18 +29,11 @@ var biome: BiomeData
 var terrain: TerrainData
 var heights: PackedInt32Array
 
-## A liftable prop has been taken out of the ground (on every peer, as part of the lift).
-signal prop_lifted(index: int)
-
 var monsters: Array[Monster] = []
 var chests: Array[TreasureChest] = []
 
 var _rng: RandomNumberGenerator
 var _occupied: Dictionary = {}
-## Every prop placed, in placement order -- the same order on every peer, so a prop's index
-## names it across the network. Each: {"node", "body", "burnable", "burnt", "liftable", "taken",
-## "radius"}.
-var _props: Array[Dictionary] = []
 
 ## The bugs flying about this chunk, if it has any.
 var bugs: BugSwarm
@@ -369,19 +362,22 @@ func water_at(at: Vector3) -> Dictionary:
 	}
 
 
-## Deep water anywhere in the world; see water_at.
+## Deep water anywhere in the world; see water_at. Down in a dungeon, a room's (Dungeon.water_at).
 static func water_under(tree: SceneTree, at: Vector3) -> Dictionary:
 	var chunk := containing(tree, at)
-	return chunk.water_at(at) if chunk != null else {}
+	if chunk != null:
+		return chunk.water_at(at)
+	return Dungeon.water_at(tree, at)
 
 
 ## Whether a world position is somewhere to put a player back after a fall: no pit, river or
 ## deep water on its tile or the eight round it, so a respawn there does not land on the lip
 ## they just went over. Off the map counts as unsafe.
 static func is_safe_footing(tree: SceneTree, at: Vector3) -> bool:
-	## A dungeon's floors have no drops in them.
-	if Dungeon.containing(tree, at) != null:
-		return true
+	## A dungeon's floors have no drops in them, but for the rooms with a pit or water in them.
+	var dungeon := Dungeon.containing(tree, at)
+	if dungeon != null:
+		return dungeon.safe_at(at)
 	for dz in [-1, 0, 1]:
 		for dx in [-1, 0, 1]:
 			var point: Vector3 = at + Vector3(dx, 0.0, dz) * ChunkMesher.TILE_SIZE
@@ -1013,10 +1009,6 @@ func _add_crate(packed: PackedScene, container: Node3D, at: Vector3, turn: float
 			"liftable": true, "taken": false, "radius": CRATE_SIZE * 1.2, "crate": true})
 
 
-func is_crate(index: int) -> bool:
-	return index >= 0 and index < _props.size() and _props[index].get("crate", false)
-
-
 ## Host: something hit hard at `point` (see DungeonEntrance.struck). Every crate within reach
 ## breaks, on every peer, and gives up what it held.
 static func struck(tree: SceneTree, point: Vector3, radius: float) -> void:
@@ -1060,19 +1052,26 @@ func _net_break_crate(index: int) -> void:
 # --- rocks a power glove can lift ----------------------------------------------------------
 
 ## The rock a player standing at `at` and looking along `facing` would pick up: the nearest one
-## whose side is within `reach` and that is not behind them. {"chunk", "index"}, or {} for none.
+## whose side is within `reach` and that is not behind them. {"chunk" (the LootArea it is in: a
+## chunk, or a dungeon), "index"}, or {} for none.
 static func nearest_liftable(tree: SceneTree, at: Vector3, facing: Vector3,
 		reach: float, crates_only: bool = false) -> Dictionary:
 	var best := {}
 	var best_gap := reach
+	## The places with things to lift: the chunks of the map near enough to hold one in reach,
+	## or the dungeon `at` is in (its pots, Dungeon.add_pot).
+	var places: Array[LootArea] = []
+	var dungeon := Dungeon.containing(tree, at)
+	if dungeon != null:
+		places.append(dungeon)
 	for node in tree.get_nodes_in_group("chunks"):
 		var chunk := node as Chunk
-		## Only chunks near enough to hold a rock in reach are worth walking.
 		var middle := chunk.global_position \
 				+ Vector3(WorldGenerator.CHUNK_SIZE, 0.0, WorldGenerator.CHUNK_SIZE) * 0.5
-		if absf(at.x - middle.x) > WorldGenerator.CHUNK_SIZE * 0.5 + 8.0 \
-				or absf(at.z - middle.z) > WorldGenerator.CHUNK_SIZE * 0.5 + 8.0:
-			continue
+		if absf(at.x - middle.x) <= WorldGenerator.CHUNK_SIZE * 0.5 + 8.0 \
+				and absf(at.z - middle.z) <= WorldGenerator.CHUNK_SIZE * 0.5 + 8.0:
+			places.append(chunk)
+	for chunk in places:
 		for index in chunk._props.size():
 			if not chunk.can_lift(index) or (crates_only and not chunk.is_crate(index)):
 				continue
@@ -1086,30 +1085,6 @@ static func nearest_liftable(tree: SceneTree, at: Vector3, facing: Vector3,
 				best_gap = gap
 				best = {"chunk": chunk, "index": index}
 	return best
-
-
-func can_lift(index: int) -> bool:
-	if index < 0 or index >= _props.size():
-		return false
-	var record := _props[index]
-	return record["liftable"] and not record["taken"] and not record["burnt"]
-
-
-## Takes a rock out of the ground on this peer and hands its model over, collider gone. The
-## caller decides what becomes of it. Null if it was already taken.
-func lift_prop(index: int) -> Node3D:
-	if not can_lift(index):
-		return null
-	var record := _props[index]
-	record["taken"] = true
-	var body := record["body"] as Node
-	if body != null:
-		body.queue_free()
-		record["body"] = null
-	var node := record["node"] as Node3D
-	node.get_parent().remove_child(node)
-	prop_lifted.emit(index)
-	return node
 
 
 ## Adds a rock the glove can lift that was not scattered with the rest -- the desert entrance's

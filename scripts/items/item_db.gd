@@ -48,6 +48,9 @@ const SHIELD_UP := &"shield_up"
 ## where the Knight's shield is. A drink makes them faster and their blows heavier for a while,
 ## and makes every hit they take heavier too; then the mug is empty until it has refilled.
 const MUG := &"mug"
+## Heavy boots: whoever wears them keeps their feet. No blow, gust or shove moves them, and the
+## wind over a dungeon's chasm (RoomFloor) does not blow them off its bridge. Sold in town.
+const IRON_BOOTS := &"iron_boots"
 ## How long a drink lasts, and how long from one drink until the mug is full again (seconds).
 const MUG_TIME := 8.0
 const MUG_REFILL := 20.0
@@ -61,7 +64,7 @@ const MUG_HURT := 1
 ## New items go on the end: the numbering is what item pickups send between machines.
 const ORDER: Array[StringName] = [SWORD, SHIELD, HOOKSHOT, FEATHER, BOOTS, LANTERN, GLOVE, NET, FAN,
 		HEART, MIRROR, AXE, DAGGER, STAFF, BOW, BOOMERANG, ARMOR, RAFT, BOMB, FLIPPERS,
-		SWORD_UP, SHIELD_UP, MUG]
+		SWORD_UP, SHIELD_UP, MUG, IRON_BOOTS]
 ## A weapon goes on the first button and fires its hero's attack.
 const WEAPONS: Array[StringName] = [SWORD, AXE, DAGGER, STAFF, BOW]
 ## What the large chests hold, handed out in turn so a map has a few of each.
@@ -70,17 +73,17 @@ const CHEST_CYCLE: Array[StringName] = [FEATHER, BOOTS, HOOKSHOT, RAFT, BOOMERAN
 
 ## Shown in the gear panel, in this order: the things to equip, then the things that just work.
 const USABLE: Array[StringName] = [HOOKSHOT, BOOMERANG, LANTERN, GLOVE, NET, FAN, BOMB]
-const STATIC: Array[StringName] = [BOOTS, FEATHER, MIRROR, RAFT, FLIPPERS]
+const STATIC: Array[StringName] = [BOOTS, FEATHER, MIRROR, RAFT, FLIPPERS, IRON_BOOTS]
 
 ## What the shop in town has on its shelves (Shop.Kind.STORE), and what each costs in gems, out
 ## of the party's purse. Laid out along the shelves in this order, Shop.COLUMNS to a row.
 const SHOP_STOCK: Array[StringName] = [HEART, MIRROR, BOOMERANG, GLOVE, FAN, BOOTS, LANTERN,
-		HOOKSHOT, ARMOR, RAFT, BOMB, SWORD_UP, SHIELD_UP]
+		HOOKSHOT, ARMOR, RAFT, BOMB, SWORD_UP, SHIELD_UP, IRON_BOOTS]
 ## What the Bug Collector sells (Shop.Kind.COLLECTOR): the net the bugs are caught with.
 const COLLECTOR_STOCK: Array[StringName] = [NET]
 const _PRICES: Dictionary = {NET: 10, HEART: 40, MIRROR: 30, BOOMERANG: 40, GLOVE: 40, FAN: 40,
 	BOOTS: 50, LANTERN: 50, HOOKSHOT: 60, ARMOR: 100, RAFT: 50, BOMB: 60, SWORD_UP: 100,
-	SHIELD_UP: 80}
+	SHIELD_UP: 80, IRON_BOOTS: 60}
 ## What the Bug Collector pays for a bug, in gems.
 const BUG_VALUE := 5
 ## A heart container adds one heart, up to this many.
@@ -250,6 +253,8 @@ const _INFO: Dictionary = {
 		"text": "Step onto the river and ride it. The current carries you downstream."},
 	BOMB: {"name": "Bombs", "color": Color(0.95, 0.5, 0.15), "passive": false, "keep": false,
 		"text": "Stand still to set one down; on the move, throw it. It blows up after a moment -- mind your feet."},
+	IRON_BOOTS: {"name": "Iron Boots", "color": Color(0.5, 0.53, 0.58), "passive": true,
+		"keep": false, "text": "Heavy enough that nothing knocks you back -- not a blow, not a gust of wind."},
 	FLIPPERS: {"name": "Flippers", "color": Color(0.25, 0.75, 0.6), "passive": true, "keep": false,
 		"text": "Swim in deep still water instead of sinking. Jump to dive."},
 	MIRROR: {"name": "Mirror", "color": Color(0.7, 0.85, 1.0), "passive": true, "keep": false,
@@ -453,7 +458,7 @@ static func build_model(id: StringName) -> Node3D:
 			var part := _add_part(root, vane, color(id), Vector3.ZERO)
 			part.scale = Vector3(1.0, 1.0, 0.25)
 			part.rotation_degrees.z = 25.0
-		BOOTS:
+		BOOTS, IRON_BOOTS:
 			for side in [-1.0, 1.0]:
 				var leg := BoxMesh.new()
 				leg.size = Vector3(0.2, 0.34, 0.22)

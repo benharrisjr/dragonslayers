@@ -937,14 +937,9 @@ static func heightmap(biome: BiomeData, rng: RandomNumberGenerator,
 		_open_landing(terrain, ramp)
 	if biome.id == &"lake" or biome.id == &"beach":
 		_smooth_landing_shores(terrain)
-	## The desert dungeon's stairwell, after everything else that shapes the ground so it finds
-	## somewhere left open, and before the pits so they keep clear of it. No random numbers: it
-	## changes nothing else about the chunk.
-	if ctx.get("entrance", &"") == &"desert":
-		_carve_stairwell(terrain)
 	## Last of the shaping, on whatever open ground is left, from a generator of its own.
 	var entrance: StringName = ctx.get("entrance", &"")
-	var room := 0 if entrance == &"" or entrance == &"desert" or entrance == &"lake" \
+	var room := 0 if entrance == &"" or entrance == &"lake" \
 			else BLUFF_ENTRANCE_ROOM
 	## The graveyard's cemetery wants the same square, whether or not a dungeon is here too.
 	if biome.id == &"graveyard":
@@ -1794,60 +1789,6 @@ static func _beach_level(terrain: TerrainData, x: int, z: int, value: float, bas
 	if to_sea > 5.0:
 		return base - 2
 	return base - 3
-
-
-## The stairwell down to the desert dungeon: STAIRWELL_WIDTH tiles across, walked down along +z
-## -- three ramp tiles dropping a level each, then a landing at the bottom -- to the door in the
-## wall at its far end. Placed on the open, flat ground nearest the chunk's middle, with a ring
-## of it kept clear; recorded in terrain.stairwell.
-const STAIRWELL_WIDTH := 3
-const STAIRWELL_LENGTH := 6
-const STAIRWELL_DEPTH := 3
-
-
-static func _carve_stairwell(terrain: TerrainData) -> void:
-	var size := terrain.size
-	var centre := size / 2
-	for radius in range(0, size / 2):
-		for dz in range(-radius, radius + 1):
-			for dx in range(-radius, radius + 1):
-				if maxi(absi(dx), absi(dz)) != radius:
-					continue
-				var x0 := centre + dx
-				var z0 := centre + dz
-				if _stairwell_fits(terrain, x0, z0):
-					_dig_stairwell(terrain, x0, z0)
-					return
-
-
-## Whether the stairwell and two tiles of flat ground all round it fit with its corner at (x0, z0).
-static func _stairwell_fits(terrain: TerrainData, x0: int, z0: int) -> bool:
-	for z in range(z0 - 3, z0 + STAIRWELL_LENGTH + 2):
-		for x in range(x0 - 2, x0 + STAIRWELL_WIDTH + 2):
-			if not terrain.in_bounds(x, z) or terrain.rim(x, z) < BORDER + 1:
-				return false
-			var index := z * terrain.size + x
-			if terrain.heights[index] != terrain.base_level or terrain.slopes[index] != 0 \
-					or terrain.reserved[index] != 0 or terrain.water[index] != 0:
-				return false
-	return true
-
-
-static func _dig_stairwell(terrain: TerrainData, x0: int, z0: int) -> void:
-	var size := terrain.size
-	for z in range(z0 - 3, z0 + STAIRWELL_LENGTH + 2):
-		for x in range(x0 - 2, x0 + STAIRWELL_WIDTH + 2):
-			terrain.reserved[z * size + x] = 1
-	for row in STAIRWELL_LENGTH:
-		for x in range(x0, x0 + STAIRWELL_WIDTH):
-			var index := (z0 + row) * size + x
-			if row < STAIRWELL_DEPTH:
-				## High at its -z edge, a level lower at its +z edge.
-				terrain.heights[index] = terrain.base_level - row - 1
-				terrain.slopes[index] = TerrainData.Slope.RISE_NZ
-			else:
-				terrain.heights[index] = terrain.base_level - STAIRWELL_DEPTH
-	terrain.stairwell = Rect2i(x0, z0, STAIRWELL_WIDTH, STAIRWELL_LENGTH)
 
 
 ## Deep water never meets the sand: wherever it comes within SEA_SHELF tiles of dry ground --

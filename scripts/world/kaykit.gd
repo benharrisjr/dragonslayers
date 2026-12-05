@@ -16,6 +16,9 @@ const RESOURCE := "res://art/KayKit Resource Bits 1.0/Assets/gltf/"
 const DUNGEON := "res://art/KayKit Dungeon Pack 1.1/Assets/gltf/"
 const RESTAURANT := "res://art/KayKit Restaurant Bits 1.0/Assets/gltf/"
 const FURNITURE := "res://art/KayKit Furniture Bits 1.0/Assets/gltf/"
+## Whole buildings, made small for a board of hexagons two units across: see DungeonEntrance's
+## TOWN_SCALE for how much bigger they stand here.
+const MEDIEVAL := "res://art/KayKit Medieval Hexagon Pack 1.0.1/Assets/gltf/"
 
 static var _meshes: Dictionary = {}
 static var _bounds: Dictionary = {}
@@ -46,6 +49,12 @@ static func restaurant(model: String) -> String:
 
 static func furniture(model: String) -> String:
 	return "%s%s.gltf" % [FURNITURE, model]
+
+
+## A building of the medieval pack ("home_A", "tavern"), in one of its four colours: "blue",
+## "green", "red" or "yellow".
+static func building(model: String, color: String = "red") -> String:
+	return "%sbuildings/%s/building_%s_%s.gltf" % [MEDIEVAL, color, model, color]
 
 
 ## Each of `models` as a path, by `maker` (one of the three above).

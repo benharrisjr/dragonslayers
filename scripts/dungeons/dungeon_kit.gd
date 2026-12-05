@@ -20,8 +20,13 @@ extends RefCounted
 const WALL_SPAN := 4.0
 const WALL_HEIGHT := 4.0
 const WALL_DEPTH := 1.0
-## How high a dungeon's walls stand above its floor: what the camera looks over.
-const WALL_SHOWN := 3.2
+## A dungeon's walls are the kit's wall piece stood TIER high, WALL_TIERS of them one over
+## another: too high to see over from the floor, and high enough for a room up a flight of
+## stairs (StairSpot) to have walls of its own. WALL_SHOWN is the height of the whole wall over
+## the ground floor, which is what the camera's dark over the other rooms lies just above.
+const TIER := 3.2
+const WALL_TIERS := 3
+const WALL_SHOWN := TIER * WALL_TIERS
 ## A wall's piece is this much thicker than the box it stands for, up to the kit's own.
 const WALL_FATTEN := 1.25
 const TILE := 2.0
@@ -33,9 +38,35 @@ const PILLAR_WIDTH := 1.5
 ## How far a dungeon's own colour goes over the kit's grey.
 const TINT := 0.55
 
+## A woods dungeon (a theme with "woods"): the forest pack's trees, made as tall as the walls
+## they stand for, so the view over them is the same as over stone; how far apart along a wall,
+## and how far either side of its line, they stand. Bushes fill in round their feet, and a
+## pillar is one tree, a little bigger. The floor is the map's grass, this many metres to a
+## repeat of its picture, with tufts of the pack's grass about it, this many to a square metre.
+const WOODS_TREES := ["Tree_1_A", "Tree_2_A", "Tree_3_A", "Tree_5_A", "Tree_6_A", "Tree_4_A"]
+const WOODS_BUSHES := ["Bush_1_F", "Bush_2_E", "Bush_4_E", "Bush_3_C", "Bush_1_E"]
+const WOODS_TUFTS := ["Grass_1_A", "Grass_1_B", "Grass_2_A", "Grass_2_B", "Grass_1_C"]
+const WOODS_HEIGHT := Vector2(7.2, 9.4)
+const WOODS_STEP := 1.45
+const WOODS_SPREAD := 0.35
+## How far in from a wall's ends its first and last trees stand, and how wide across a tree's
+## leaves may be: a doorway between two walls keeps most of its width.
+const WOODS_END := 0.7
+const WOODS_WIDEST := 3.4
+## Behind the trees, along every wall, a thicket too dense to see through: from the floor, the
+## other clearings are not glimpsed between the trunks.
+const WOODS_THICKET := Color(0.05, 0.09, 0.05)
+const WOODS_THICKET_DEPTH := 0.35
+const WOODS_GRASS := "res://art/ground/grass.png"
+const WOODS_GRASS_REPEAT := 4.0
+const WOODS_TUFT_SHARE := 0.22
+const WOODS_FLOOR_TINT := Color(0.62, 0.78, 0.5)
+
 ## Wall pieces between a wall's two ends, by how often: mostly plain.
 const WALLS := {"wall": 60, "wall_cracked": 7, "wall_pillar": 12, "wall_arched": 8,
 		"wall_inset": 6, "wall_window_closed": 4, "wall_archedwindow_gated": 3}
+## And over them, where nobody's hand reaches: plainer.
+const WALLS_HIGH := {"wall": 80, "wall_cracked": 10, "wall_window_closed": 4, "wall_inset": 6}
 const FLOORS := {"floor_tile_small": 76, "floor_tile_small_broken_A": 7,
 		"floor_tile_small_broken_B": 7, "floor_tile_small_weeds_A": 5, "floor_tile_small_weeds_B": 5}
 const FLOORS_OVERGROWN := {"floor_tile_small": 40, "floor_tile_small_broken_A": 10,
@@ -64,9 +95,10 @@ const THEMES := {
 			"table_medium_broken": 2, "bench": 2, "stool": 2, "box_large": 2, "rocks_small": 2,
 			"trunk_large_A": 1},
 			"wall": {"sword_shield": 2, "sword_shield_broken": 1}},
-	&"forest": {"banner": "green", "overgrown": true, "floor": {"rocks": 4, "rocks_small": 5,
-			"barrel_small": 2, "crate_small": 2, "box_small": 2, "trunk_medium_C": 1},
-			"wall": {"shelf_small": 1}},
+	## Not stone at all: grass underfoot and thick trees for walls (_woods), with rocks and bushes
+	## of the forest pack about the clearings and nothing hung on the trees.
+	&"forest": {"banner": "green", "woods": true, "floor": {"Rock_1_A": 3, "Rock_1_E": 3,
+			"Rock_3_B": 3, "Bush_2_C": 4, "Bush_4_C": 4, "Bush_1_D": 3}, "wall": {}},
 	&"temple_low": {"banner": "white", "floor": {"bookcase_single": 4, "bookcase_double": 2,
 			"bookcase_single_decoratedA": 2, "table_small_decorated_A": 2, "candle_triple": 3,
 			"trunk_large_C": 2, "bench": 2, "box_small": 1},
@@ -108,7 +140,7 @@ const DRESS_STEP := 2.2
 const DRESS_CORNER := 1.4
 const DRESS_FLOOR := 0.24
 const DRESS_WALL := 0.13
-## How far the things of a room keep from a hall's mouth, and from what the layout marks.
+## How far the things of a room keep from a doorway, and from what the layout marks.
 const DRESS_DOORWAY := 2.4
 const CLEAR := 2.6
 const CLEAR_SMALL := 1.3
@@ -119,6 +151,29 @@ const HANG_SCALE := 0.8
 
 
 # --- walls, floors, pillars --------------------------------------------------------------------
+
+## Makes every wall and pillar of `dungeon` (the boxes it is laid out with, which the scenes
+## draw a storey high) reach WALL_SHOWN over its ground floor. A pillar stood on a floor up a
+## flight of stairs reaches as high as the rest, from where it stands.
+static func raise_walls(dungeon: Dungeon) -> void:
+	var geometry := dungeon.get_node_or_null("Geometry") as Node3D
+	if geometry == null:
+		return
+	var top := WALL_SHOWN - geometry.position.y
+	for node in geometry.get_children():
+		if node is CSGBox3D and (node as CSGBox3D).size.y > FLOOR_HEIGHT:
+			var box := node as CSGBox3D
+			var bottom := box.position.y - box.size.y * 0.5
+			var high := maxf(box.position.y + box.size.y * 0.5, top)
+			box.size.y = high - bottom
+			box.position.y = (high + bottom) * 0.5
+		elif node is CSGCylinder3D:
+			var post := node as CSGCylinder3D
+			var foot := post.position.y - post.height * 0.5
+			var reach := maxf(post.position.y + post.height * 0.5, top)
+			post.height = reach - foot
+			post.position.y = (reach + foot) * 0.5
+
 
 ## Stands the kit's pieces over `dungeon`'s boxes, and hides the boxes (they go on being solid).
 static func skin(dungeon: Dungeon) -> void:
@@ -131,15 +186,18 @@ static func skin(dungeon: Dungeon) -> void:
 	var rng := _rng(dungeon, 1)
 	var theme := theme_of(dungeon)
 	var floors: Dictionary = FLOORS_OVERGROWN if theme.get("overgrown", false) else FLOORS
+	if theme.get("woods", false):
+		_woods(dungeon, geometry, kit, rng)
+		return
 	var kept := {}
-	for node in geometry.get_children():
+	for node in _pieces(dungeon, geometry):
 		var places := {}
 		var tint := Color.WHITE
 		if node is CSGBox3D:
 			var box := node as CSGBox3D
 			tint = _tint(box.material)
 			if box.size.y <= FLOOR_HEIGHT:
-				_floor(box, geometry.transform * box.position, floors, rng, places)
+				_floor(box, _at(geometry, box), floors, rng, places)
 			else:
 				_wall(box, geometry.transform * box.position, rng, places)
 		elif node is CSGCylinder3D:
@@ -147,8 +205,13 @@ static func skin(dungeon: Dungeon) -> void:
 			tint = _tint(post.material)
 			var width := post.radius * 2.0 * 1.1 / PILLAR_WIDTH
 			var foot: Vector3 = geometry.transform * post.position - Vector3(0, post.height * 0.5, 0)
-			places["pillar"] = [Transform3D(Basis.from_scale(
-					Vector3(width, post.height / WALL_HEIGHT, width)), foot)]
+			## One piece a tier, one on another, as the walls are.
+			var tiers := maxi(1, roundi(post.height / TIER))
+			var piece := post.height / tiers
+			places["pillar"] = []
+			for tier in tiers:
+				places["pillar"].append(Transform3D(Basis.from_scale(
+						Vector3(width, piece / WALL_HEIGHT, width)), foot + Vector3.UP * piece * tier))
 		else:
 			continue
 		(node as Node3D).visible = false
@@ -159,6 +222,135 @@ static func skin(dungeon: Dungeon) -> void:
 			var batch := KayKit.batch(kit, path, spots, KayKit.tinted(path, tint, kept))
 			if batch != null:
 				batch.name = "%s_%s" % [node.name, model]
+
+
+## What there is to skin: the boxes it is laid out with, but for any floor put away for one
+## laid again (RoomFloor), and the pieces of that.
+static func _pieces(dungeon: Dungeon, geometry: Node3D) -> Array[Node]:
+	var found: Array[Node] = []
+	for node in geometry.get_children():
+		if not node.has_meta("hollow"):
+			found.append(node)
+	for room_floor in dungeon.floors:
+		for node in room_floor.get_children():
+			if node is CSGBox3D:
+				found.append(node)
+	return found
+
+
+## Where a box is in the dungeon's space: a piece of a laid floor is in it already.
+static func _at(geometry: Node3D, box: Node3D) -> Vector3:
+	return geometry.transform * box.position if box.get_parent() == geometry else box.position
+
+
+## The woods' way of skinning (see WOODS_TREES): grass over every floor box, trees and bushes
+## along every wall box, a tree at every pillar. The boxes are hidden and stay solid, so the
+## trees cannot be walked through.
+static func _woods(dungeon: Dungeon, geometry: Node3D, kit: Node3D, rng: RandomNumberGenerator) -> void:
+	var grass := StandardMaterial3D.new()
+	grass.albedo_texture = load(WOODS_GRASS) as Texture2D
+	grass.albedo_color = WOODS_FLOOR_TINT
+	grass.roughness = 1.0
+	var places := {}
+	for node in _pieces(dungeon, geometry):
+		if node is CSGBox3D:
+			var box := node as CSGBox3D
+			var at: Vector3 = _at(geometry, box)
+			if box.size.y <= FLOOR_HEIGHT:
+				var plane := PlaneMesh.new()
+				plane.size = Vector2(box.size.x, box.size.z)
+				var floor_material := grass.duplicate() as StandardMaterial3D
+				floor_material.uv1_scale = Vector3(box.size.x / WOODS_GRASS_REPEAT,
+						box.size.z / WOODS_GRASS_REPEAT, 1.0)
+				var ground := MeshInstance3D.new()
+				ground.name = "%s_grass" % node.name
+				ground.mesh = plane
+				ground.material_override = floor_material
+				## A hair over the box, clear of its top face.
+				ground.position = Vector3(at.x, at.y + box.size.y * 0.5 + 0.01, at.z)
+				kit.add_child(ground)
+				var tufts := int(box.size.x * box.size.z * WOODS_TUFT_SHARE)
+				for index in tufts:
+					var spot := Vector3(at.x + (rng.randf() - 0.5) * (box.size.x - 0.6),
+							ground.position.y, at.z + (rng.randf() - 0.5) * (box.size.z - 0.6))
+					_woods_place(places, KayKit.forest(WOODS_TUFTS[rng.randi() % WOODS_TUFTS.size()],
+							1 + rng.randi() % 3), spot, rng.randf() * TAU, 0.7 + rng.randf() * 0.6)
+			else:
+				var along_x := box.size.x >= box.size.z
+				var length := maxf(box.size.x, box.size.z)
+				var run := Vector3.RIGHT if along_x else Vector3.BACK
+				var across := Vector3.BACK if along_x else Vector3.RIGHT
+				kit.add_child(thicket(Vector3(at.x, 0.0, at.z), box.size, along_x))
+				## Kept within the wall's own length, so a doorway between two walls stays open.
+				var inside := maxf(length - WOODS_END * 2.0, 0.0)
+				var count := maxi(1, roundi(inside / WOODS_STEP))
+				var base := Vector3(at.x, maxf(at.y - box.size.y * 0.5, 0.0), at.z)
+				for index in count + 1:
+					var step := (float(index) / count - 0.5) * inside
+					var side := WOODS_SPREAD * (1.0 if index % 2 == 0 else -1.0)
+					var spot := base + run * (step + (rng.randf() - 0.5) * 0.2) \
+							+ across * (side + (rng.randf() - 0.5) * 0.2)
+					_woods_tree(places, spot, rng, 1.0)
+					## And a bush either side of the line, between the trunks.
+					if index == count:
+						continue
+					for way: float in [-1.0, 1.0]:
+						var bush: Vector3 = base + run * (step + inside / count * 0.5) + across * way * 0.55
+						_woods_place(places, KayKit.forest(WOODS_BUSHES[rng.randi() % WOODS_BUSHES.size()],
+								1 + rng.randi() % 4), bush, rng.randf() * TAU, 0.75 + rng.randf() * 0.35)
+		elif node is CSGCylinder3D:
+			var post := node as CSGCylinder3D
+			var foot: Vector3 = geometry.transform * post.position - Vector3(0, post.height * 0.5, 0)
+			_woods_tree(places, Vector3(foot.x, maxf(foot.y, 0.0), foot.z), rng, 1.0)
+		else:
+			continue
+		(node as Node3D).visible = false
+	for path: String in places:
+		var spots: Array[Transform3D] = []
+		spots.assign(places[path])
+		var batch := KayKit.batch(kit, path, spots)
+		if batch != null:
+			batch.name = path.get_file().get_basename()
+
+
+## The thicket behind a line of the woods' trees (WOODS_THICKET), along a wall box `size` across
+## (x and z) whose foot is at `at`: as high as the walls, and thinner than the trees in front.
+static func thicket(at: Vector3, size: Vector3, along_x: bool) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(size.x if along_x else WOODS_THICKET_DEPTH, WALL_SHOWN,
+			WOODS_THICKET_DEPTH if along_x else size.z)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = WOODS_THICKET
+	dark.roughness = 1.0
+	mesh.material = dark
+	var block := MeshInstance3D.new()
+	block.name = "Thicket"
+	block.mesh = mesh
+	block.position = at + Vector3.UP * WALL_SHOWN * 0.5
+	return block
+
+
+## One of the woods' trees at `spot`, as tall as the walls (times `bigger`, still under the dark
+## laid over the walls' tops), and no wider across than WOODS_WIDEST: a tall tree is drawn
+## taller than it is wide, not just bigger.
+static func _woods_tree(places: Dictionary, spot: Vector3, rng: RandomNumberGenerator,
+		bigger: float) -> void:
+	var path := KayKit.forest(WOODS_TREES[rng.randi() % WOODS_TREES.size()], 1 + rng.randi() % 4)
+	var bounds := KayKit.bounds_of(path)
+	if bounds.size.y <= 0.0:
+		return
+	var height := minf(lerpf(WOODS_HEIGHT.x, WOODS_HEIGHT.y, rng.randf()) * bigger, WOODS_HEIGHT.y)
+	var wide := maxf(bounds.size.x, bounds.size.z)
+	var up := height / bounds.size.y
+	_woods_place(places, path, spot, rng.randf() * TAU, minf(up, WOODS_WIDEST * bigger / wide), up)
+
+
+static func _woods_place(places: Dictionary, path: String, spot: Vector3, turn: float,
+		scale: float, up: float = -1.0) -> void:
+	if not places.has(path):
+		places[path] = []
+	places[path].append(Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(
+			Vector3(scale, up if up > 0.0 else scale, scale)), spot))
 
 
 ## A box's own colour as a tint over the kit's grey stone: its hue, and some of how light or
@@ -214,21 +406,26 @@ static func _wall(box: CSGBox3D, at: Vector3, rng: RandomNumberGenerator, places
 	var count := maxi(1, roundi(length / WALL_SPAN))
 	var stretch := length / (count * WALL_SPAN)
 	var base := maxf(at.y - box.size.y * 0.5, 0.0)
-	var height := at.y + box.size.y * 0.5 - base
+	var height := minf(at.y + box.size.y * 0.5, WALL_SHOWN) - base
+	## A piece a tier high, as many tiers as it takes, the lowest the most varied.
+	var tiers := maxi(1, roundi(height / TIER))
+	var piece := height / tiers
 	## Walls meet at the corners, one through the other: those one way stand a hair taller, so
 	## their tops are not in the same plane, flickering.
-	var scale := Vector3(stretch, height / WALL_HEIGHT * (1.0 if along_x else 1.004),
+	var scale := Vector3(stretch, piece / WALL_HEIGHT * (1.0 if along_x else 1.004),
 			minf(thick * WALL_FATTEN, WALL_DEPTH) / WALL_DEPTH)
 	var run := Vector3.RIGHT if along_x else Vector3.BACK
-	for index in count:
-		var model := "wall"
-		if index > 0 and index < count - 1:
-			model = _pick(WALLS, rng)
-		var turn := (0.0 if along_x else PI * 0.5) + (PI if rng.randf() < 0.5 else 0.0)
-		var centre := Vector3(at.x, base, at.z) + run * ((index + 0.5 - count * 0.5) * WALL_SPAN * stretch)
-		if not places.has(model):
-			places[model] = []
-		places[model].append(Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(scale), centre))
+	for tier in tiers:
+		for index in count:
+			var model := "wall"
+			if index > 0 and index < count - 1:
+				model = _pick(WALLS if tier == 0 else WALLS_HIGH, rng)
+			var turn := (0.0 if along_x else PI * 0.5) + (PI if rng.randf() < 0.5 else 0.0)
+			var centre := Vector3(at.x, base + piece * tier * (1.0 if along_x else 1.004), at.z) \
+					+ run * ((index + 0.5 - count * 0.5) * WALL_SPAN * stretch)
+			if not places.has(model):
+				places[model] = []
+			places[model].append(Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(scale), centre))
 
 
 # --- things in the rooms -----------------------------------------------------------------------
@@ -249,8 +446,23 @@ static func dress(dungeon: Dungeon) -> Dictionary:
 	var theme := theme_of(dungeon)
 	var rng := _rng(dungeon, 2)
 	var rooms: Array[Rect2] = []
-	var halls: Array[Rect2] = []
+	## How high each room's floor is (one up a flight of stairs is a tier up).
+	var levels: Array[float] = []
 	var walls: Array[Rect2] = []
+	## Kept clear: every doorway, on both sides, and the foot of every flight of stairs.
+	var clear: Array[Rect2] = []
+	for link: Dictionary in dungeon.links:
+		var at: Vector2 = link["at"]
+		var half := float(link["width"]) * 0.5
+		var reach := Vector2(DRESS_DOORWAY, half) if link["across_x"] else Vector2(half, DRESS_DOORWAY)
+		clear.append(Rect2(at - reach, reach * 2.0).grow(DRESS_DOORWAY * 0.5))
+	for node in Dungeon._walk(dungeon):
+		var stairs := node as StairSpot
+		if stairs != null:
+			var foot: Vector3 = dungeon.to_local(stairs.global_position)
+			var top: Vector3 = dungeon.to_local(stairs.to_global(Vector3(0, 0, -stairs.run)))
+			var flight := Rect2(Vector2(foot.x, foot.z), Vector2.ZERO).expand(Vector2(top.x, top.z))
+			clear.append(flight.grow(stairs.width * 0.5 + 1.0))
 	for node in geometry.get_children():
 		var box := node as CSGBox3D
 		if box == null:
@@ -259,10 +471,13 @@ static func dress(dungeon: Dungeon) -> Dictionary:
 		var rect := Rect2(at.x - box.size.x * 0.5, at.z - box.size.z * 0.5, box.size.x, box.size.z)
 		if box.size.y > FLOOR_HEIGHT:
 			walls.append(rect)
-		elif String(box.name).begins_with("Hall"):
-			halls.append(rect)
+		elif box.has_meta("hollow"):
+			## A room with a pit or water in it (RoomFloor) is left bare: along its walls is
+			## the only way round.
+			continue
 		else:
 			rooms.append(rect)
+			levels.append(at.y + box.size.y * 0.5)
 	var marked := _marked(dungeon)
 	var boss_at := Vector2.INF
 	for node in Dungeon._walk(dungeon):
@@ -274,16 +489,18 @@ static func dress(dungeon: Dungeon) -> Dictionary:
 	dungeon.add_child(decor)
 	var much: float = theme.get("much", 1.0)
 	var banner: String = theme.get("banner", "red")
-	for room in rooms:
+	for order in rooms.size():
+		var room := rooms[order]
+		var level := levels[order]
 		var grand := room.has_point(boss_at)
 		for place: Array in _wall_places(room, walls):
 			var spot: Vector2 = place[0]
 			var out: Vector2 = place[1]
 			var face: float = place[2]
-			## Not in a hall's mouth, nor on top of anything the layout put there.
+			## Not in a doorway or on the stairs, nor on top of anything the layout put there.
 			var blocked := false
-			for hall in halls:
-				blocked = blocked or hall.grow(DRESS_DOORWAY).has_point(spot)
+			for keep in clear:
+				blocked = blocked or keep.has_point(spot)
 			for mark: Vector3 in marked:
 				blocked = blocked or Vector2(mark.x, mark.z).distance_to(spot) < mark.y
 			var roll := rng.randf()
@@ -295,7 +512,7 @@ static func dress(dungeon: Dungeon) -> Dictionary:
 			var facing := atan2(-out.x, -out.y)
 			var wall_at := spot + out * (DRESS_CORNER - face)
 			if roll < DRESS_FLOOR * much and not (theme["floor"] as Dictionary).is_empty():
-				var path := KayKit.dungeon(_pick(theme["floor"], pick))
+				var path := _model_path(theme, _pick(theme["floor"], pick))
 				var bounds := KayKit.bounds_of(path)
 				## Its back to the wall, a little off it, and a little askew.
 				var back := -bounds.position.z + 0.12
@@ -303,15 +520,15 @@ static func dress(dungeon: Dungeon) -> Dictionary:
 					back += turn * 0.5
 					facing += (turn - 0.5) * 1.2
 				var stand := wall_at - out * back
-				var node := KayKit.put(decor, path, Vector3(stand.x, 0, stand.y), facing)
+				var node := KayKit.put(decor, path, Vector3(stand.x, level, stand.y), facing)
 				if node == null:
 					continue
 				counts["floor"] += 1
 				if maxf(bounds.size.x, bounds.size.z) > 0.6:
 					var solid := Vector3(bounds.size.x * 0.9, bounds.size.y, bounds.size.z * 0.9)
 					var middle := Vector2(bounds.get_center().x, bounds.get_center().z).rotated(-facing)
-					KayKit.solid(decor, solid, Vector3(stand.x + middle.x, 0, stand.y + middle.y), facing)
-			elif roll > 1.0 - (DRESS_WALL * (2.0 if grand else 1.0)):
+					KayKit.solid(decor, solid, Vector3(stand.x + middle.x, level, stand.y + middle.y), facing)
+			elif roll > 1.0 - (DRESS_WALL * (2.0 if grand else 1.0)) and not theme.get("woods", false):
 				var model := ""
 				var hung: Dictionary = theme["wall"]
 				if not hung.is_empty() and pick < 0.4 and not grand:
@@ -326,7 +543,7 @@ static func dress(dungeon: Dungeon) -> Dictionary:
 				var is_banner := model.begins_with("banner")
 				var size := HANG_SCALE
 				var hang := wall_at + out * (bounds.position.z * size - 0.02)
-				var height := 0.0 if is_banner else HANG_HEIGHT - (bounds.position.y + bounds.size.y * 0.5) * size
+				var height := level + (0.0 if is_banner else HANG_HEIGHT - (bounds.position.y + bounds.size.y * 0.5) * size)
 				if KayKit.put(decor, path, Vector3(hang.x, height, hang.y), facing, size) != null:
 					counts["wall"] += 1
 	return counts
@@ -383,6 +600,8 @@ static func _marked(dungeon: Dungeon) -> Array:
 			keep = CLEAR_SMALL
 		elif node.get_parent().name == &"Hoard" and node is Node3D:
 			keep = CLEAR_SMALL + 0.4
+		elif node.has_meta("dress_keep"):
+			keep = float(node.get_meta("dress_keep"))
 		if keep <= 0.0:
 			continue
 		var at: Vector3 = dungeon.to_local((node as Node3D).global_position)
@@ -391,6 +610,11 @@ static func _marked(dungeon: Dungeon) -> Array:
 
 
 # --- helpers -----------------------------------------------------------------------------------
+
+## Where a theme's model is: the forest pack's for the woods, the dungeon pack's for the rest.
+static func _model_path(theme: Dictionary, model: String) -> String:
+	return KayKit.forest(model) if theme.get("woods", false) else KayKit.dungeon(model)
+
 
 static func _rng(dungeon: Dungeon, salt: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -421,13 +645,21 @@ static func all_models() -> Array[String]:
 		for key: String in table:
 			names[key] = true
 	var themes: Array = THEMES.values() + CAVE_THEMES.values() + [PLAIN_THEME]
+	var out: Array[String] = []
 	for theme: Dictionary in themes:
+		if theme.get("woods", false):
+			for key: String in theme["floor"]:
+				out.append(_model_path(theme, key))
+			continue
 		for part in ["floor", "wall"]:
 			for key: String in theme[part]:
 				names[key] = true
 		for pattern: String in BANNERS + BOSS_BANNERS:
 			names[pattern % theme["banner"]] = true
-	var out: Array[String] = []
 	for key: String in names:
 		out.append(KayKit.dungeon(key))
+	for list: Array in [WOODS_TREES, WOODS_BUSHES, WOODS_TUFTS]:
+		for model: String in list:
+			for color in range(1, 5):
+				out.append(KayKit.forest(model, color))
 	return out

@@ -106,7 +106,11 @@ Dragging with the right mouse button captures the pointer and turns the camera f
 button does nothing else. Horizontally it does exactly what Z and C do, and vertically it tilts, from near the ground to almost
 straight down. `X` or a click of the right stick swings the camera between two set positions:
 overhead, north up, like a top-down 2D game (where every match starts), and low behind the hero's
-back. Turning by hand carries on from either, and stops a swing part way.
+back. Turning by hand carries on from either, and stops a swing part way. Going down into a
+dungeon or a cliff room drops the view behind the hero's back, looking in from the way in
+(`PlayerCamera._go_down`); `X` still swings it overhead, and coming back up puts the view back
+as it was on the map. Down there the camera also comes in against the things stood about the
+room, not only the walls.
 
 Clicking an enemy both targets it and swings, so click-targeting never costs you a turn; a
 click that lands on nothing leaves the current target alone.
@@ -168,6 +172,7 @@ attack with no target selected aims at whatever is roughly in front of you.
   | Bombs | usable | Standing still, sets a bomb down at your feet; on the move, throws it like a rock. It sits where it lands and goes off after 2.2 s in an explosion reaching 3.2 m: two points and a hard shove to everyone inside, whoever lit it included. One out at a time; never runs out. Blows open the cracked wall in the plains. In the Old Well's big chest and the shop (6 bugs). |
   | Flippers | static | Swim in the lake and the sea instead of sinking: you float at the surface, swim at 70% speed, and swim straight out onto the shallows. Jump dives -- down for a moment, then back up -- which is how the lake's portal is reached. The river's current is still too strong. In Root Hollow's big chest. |
   | Boots | static | Hold dash to wind up into a sprint nearly twice walking pace; steer it with the stick (it turns wide) and let go to stop. |
+  | Iron Boots | static | Nothing knocks you back: no blow, shove, gust or bomb moves you, and the wind over a dungeon's chasm does not blow you off its bridge. Shop only (60 gems). |
   | Mirror | static | Online, your voice reaches anyone else holding a mirror at full volume, however far apart you are. Shop only. |
   | Weapon Upgrade | used up | The next weapon in the hero's line, for good. It is the one in their hand from then on, a point harder a hit (charged attack included), and swung the way it is held. Knight: Greatsword (0.6 m more reach), then Royal Greatsword (3 points, 0.9 m). Barbarian: Great Axe, chopped with both hands (0.5 m more reach). Thief: Twin Daggers, one in each hand, stabbing together. Mage: Staff (the bolt flies 6 m further, and faster). Archer: Crossbow, shouldered and shot rather than drawn (6 m further, and faster). The Knight can take two, the others one. In the chests, the treasure caves and the shop (100 gems). |
   | Off-hand Upgrade | used up | Something for the hero's other hand, for good. Knight: the next shield on the arm, Kite (covers 75 degrees each side instead of 60, a fifth of the shove), Tower (90 degrees, a tenth of the shove, half walking speed behind it instead of a third), Spiked (as the Tower, and a monster that strikes it from close by takes a point and is thrown back). Barbarian: a Mug, on the second button. A drink lasts 8 seconds: a third faster on their feet and every blow a point heavier, but every hit they take is a point heavier too (before armour). The mug is then empty, and full again 20 seconds after the drink. Thief: a Hand Crossbow, slung on the back and drawn to aim and loose the flurry as fourteen bolts, 20 m. Mage: a Spellbook, carried shut and opened to cast the ring, which reaches 9 m and throws harder. Archer: a Quiver on the back, and the storm is eighteen arrows. The Knight can take three, the others one. In the chests, the treasure caves and the shop (7 bugs). |
@@ -225,6 +230,16 @@ attack with no target selected aims at whatever is roughly in front of you.
 - **Dying** is a setback, not an elimination: you come back after a few seconds on half
   health. But everything except your weapon (and the Knight's shield) is left on the ground where you fell,
   for whoever gets to it first -- and you cannot take it back yourself for a few seconds.
+- **Monsters see by a cone** out in front of them, unseen in play -- `--sight-cones` draws it
+  on the ground round their feet for debugging (pale while they are about their business, red
+  once they have seen someone): 90 degrees wide, as long as their aggro range, and blocked by walls, shut doors and anything solid
+  (`Monster.can_see`). Until a player comes into it a monster walks a round of a few spots near
+  where it was put -- inside its own room, in a dungeon -- stopping at each to look about
+  (`Monster.plan_patrol`). Seeing someone starts a chase; out of sight, it goes to where they
+  were last seen and looks round there, and once nobody has been in its cone for five seconds
+  (`Monster.FORGET_TIME`) it goes back to its round. A blow from something it has not seen
+  sends it to look where the blow came from. Sneaking up behind one works; so does shutting a
+  door on it.
 - **Gold** is a party pool. Loot drops at a monster's last footing rather than wherever its
   corpse landed, so shoving something off a cliff never costs you the reward for the kill.
 - **Falling off the world** costs a heart and puts you back on the last solid ground you stood
@@ -301,7 +316,7 @@ along the drop. It reads the screen and depth textures, so it costs a screen cop
 
 **Effects.** Fire, the bomb's explosion and the mage's spells are Binbun3D's CC0 effect packs
 (bun3d.com), copied into `art/vfx/` and made ready by `scripts/visual/vfx.gd`: Flame FX for
-torches, the dragon's breath, burning ground (the dragon's and the lantern's) and a hero set
+torches, burning ground (the lantern's) and a hero set
 alight; Explosion FX's ground explosion for the bomb; Elemental Magic FX's ring of fire, in the
 spell's purple, for the Arcane Ring; and the blue bolt from Magic Projectiles for the Magic Bolt.
 Changed from the packs: their glow is set for this game's (`*_GLOW`), their lights and sound
@@ -556,7 +571,7 @@ both on the ground and in the highlands).
 |---|---|---|---|
 | The Old Well | the well beside the Bug Collector in town | always open: jump over its wall and down the shaft to the portal at the bottom (the town's chest has the feather) | Bombs |
 | Root Hollow | a great tree in the fields | hit it -- a sword, an arrow, a bolt, a thrown rock or a bomb -- and a door opens in its trunk | Flippers |
-| The Sunken Sandvault | a big rock in the desert, on a slab of sand | lift it with the power glove: a stairwell goes down to a door | Armour |
+| The Sunken Sandvault | a mine in the desert (the medieval pack's `building_mine`), a big rock rolled across its mouth | lift the rock with the power glove: the mine is open | Armour |
 | Rubble Cave | a cracked wall set in a boulder in the plains | blow it open with a bomb | Heart container |
 | Grove Burrow | a ring of tall trees in a forest, round a cave mouth | always open, through the one gap | Heart container |
 | The Stone Crypt | a crypt in the ground-tier temple | always open | Armour |
@@ -572,7 +587,7 @@ step clear of every doorway before one will take you again, so arriving beside t
 does not send you straight through it. Each player goes through on their
 own -- nobody is dragged along.
 
-Inside: rooms and corridors with skeletons and small chests, and at the end a **Skeleton
+Inside: rooms, one opening into the next, with skeletons and small chests, and at the end a **Skeleton
 Champion** (16 hits, a whole heart a blow, hard to shove) guarding the big chest, which stays
 padlocked until it falls. Down there each player's camera trades the sky for darkness and fog
 (`Dungeon.make_environment`); falls and revives stay inside, and gear dropped on death is left on
@@ -591,6 +606,28 @@ from here they are edited by hand.
 **Where they are.** All eight are built on every machine, off the east edge of the map (from
 x = 1400 m, 320 m apart), further apart than anything is drawn or simulated.
 
+**Walls, and rooms up a flight of stairs.** Every wall is three tiers of the kit's wall piece,
+one over another (`DungeonKit.TIER` 3.2 m, `WALL_SHOWN` 9.6 m): the scenes draw their wall
+boxes a storey high and `DungeonKit.raise_walls` stands them (and the pillars) up to the top
+when the dungeon is built. That is high enough to keep a room to itself from the floor, and to
+have a room a tier up: its floor box raised by `TIER`, with everything in it, and a `StairSpot`
+in the room beside it -- a flight of the kit's long stairs over a slope that is what is walked
+on, its foot at the marker and its top at the doorway in the wall between, climbing down the
+marker's -z. The door up there has the wall carried on down under it to the lower floor. The well, the desert, the low temple and the tower each have their guardian's
+room up a flight like that (`Dungeon.area_floor` is how high each area's floor is); the forest,
+being trees, has none.
+
+**How rooms are laid out.** A room is one or more cells, each a floor box under `Geometry`. A
+room of one cell is `Room<n>`; a bigger room is `Room<n>_0`, `Room<n>_1` and so on, side by
+side with no wall between them, making one rectangle, which the game treats as one room (one
+area for the camera and the map). Each cell has at most one doorway out on each of its four
+sides, so a room has at most one door on each side, and a big room at most one door in each
+cell-long stretch of its outside wall. There are no corridors: rooms are laid against one
+another with one wall between them (standing half over each floor; a room's outside walls stand
+just outside its floor), and a doorway is a 4 m gap in that wall. The tests check every dungeon
+against this (`Dungeon.areas`).
+`tools/resize_dungeons.py` measures a room of several cells as a whole.
+
 **What they are built of.** The boxes are only the layout. When a dungeon is built
 (`Dungeon.build`), `DungeonKit.skin` hides every box under `Geometry` -- it goes on being what
 is walked on and into -- and stands KayKit's dungeon pack over it: flagged floors (large tiles
@@ -599,8 +636,14 @@ stretched a little to its length and cut down to its height, and a stone pillar 
 cylinder. Each box's own colour becomes a tint over the kit's grey, so the desert's dungeon is
 still sandstone and the lake's still blue. `DungeonKit.dress` then stands things against the
 walls of the rooms and hangs banners, shelves and shields on them, by a theme for each dungeon
-(`DungeonKit.THEMES`: barrels and kegs down the well, bookcases in the temples, rocks in the
-forest's burrow), clear of the halls' mouths and of every marker and brazier. It is all from the
+(`DungeonKit.THEMES`: barrels and kegs down the well, bookcases in the temples, rocks and
+bushes in the forest's burrow), clear of the doorways, the stairs, and every marker and brazier.
+The forest's burrow is not stone at all (its theme has `woods`, `DungeonKit._woods`): the map's
+grass over every floor box, with tufts of the forest pack's grass, and a thick row of the
+forest pack's trees and bushes along every wall box, a tree at every pillar. The trees are made
+as tall as the walls (and narrower than they would be, scaled up whole), with a dark thicket
+along the wall's line behind them (`DungeonKit.thicket`) so the next clearing is not glimpsed
+between the trunks, and the wall boxes under them stay solid, so nobody walks through them. It is all from the
 dungeon's name, so it is the same on every machine -- the things on the floor are solid. The
 rooms behind the cliff doors are built the same way (`CAVE_THEMES`). To change a layout, edit
 the boxes; the stone follows. `--capture-room=<id>[:x,z[:pitch]]` stands the first player in a
@@ -610,35 +653,92 @@ dungeon for a screenshot (`cave:shop` and the like for a cliff room, `house` for
 in them is on a render layer the sun and moon leave out (`DayNight.DUNGEON_LAYER`), and their
 cameras' environment has no ambient light (`Dungeon.make_environment`). They are lit only by
 point lights of their own: the braziers and lamps placed in them, a hero's lantern, and a grid
-of unseen lamps over every room and hall (`Dungeon._light_up`, the `LAMP_*` constants).
+of unseen lamps over every room (`Dungeon._light_up`, the `LAMP_*` constants).
 
-**Rooms, the view, doors and keys.** Every floor box is an *area* -- a room or a hall
-(`Dungeon.areas`) -- and where two meet with no wall between is a doorway (`Dungeon.links`,
+**Rooms, the view, doors and keys.** Every room is an *area* (`Dungeon.areas`), and where two
+meet with a gap in the wall between is a doorway (`Dungeon.links`,
 worked out in `_plan`). Down there the camera turns and tilts just as it does on the map, and
-keeps to the area its player is in: four black sheets just over the wall tops, on the pane's own
+keeps to the area its player is in: four black sheets just over the tops of the walls, on the pane's own
 render layer, hide everything outside it (`PlayerCamera._keep_to_room`, `_place_mask`) -- and
 outside the area the camera is over, while the player steps through a doorway and the view
 still looks back across the last one. The sheets are drawn from both sides, so a view tilted low
 looks out at dark over the walls, not into the next room. The rooms are smaller than what the
 overhead view takes in, so their side walls are on the screen; none is under 12 m across and
-10 m deep (`PlayerCamera.ROOM_LEAST`; halls are as narrow as they are drawn).
+10 m deep (`PlayerCamera.ROOM_LEAST`).
 `tools/resize_dungeons.py` stretches a scene's rooms to that size -- floors, walls, pillars and
 markers together, doorways kept as wide as they were -- and leaves alone one that is big enough
 already: run it on a scene after adding a room smaller than that.
 
-The way to each guardian is behind a **locked door** (`LockedDoor`, the kit's doorway with a
-padlock on it), chosen when the dungeon is built (`Dungeon._lock_up`): the last doorway before
-the guardian that cannot be walked round; or, where the guardian's room has several ways in,
-all of them. The **key** is in the small chest furthest from the way in on the near side (one
-key per door where there are chests enough). Opening that chest lifts a key out of it; the
-party holds it between them (`Dungeon.keys_held`, shown under the hearts), and whoever walks
-up to the door spends it. Opened doors are saved with the unlocked chests.
+Every doorway between two rooms has a **door** in it (`DungeonDoor`, the kit's doorway, with the
+wall carried on over it to the top; `Dungeon._hang_doors`), level with the higher of the two
+floors and in the middle of the wall it is let into. A shut
+door hides the next room from the floor, and monsters can neither open one nor see through it.
+The interact button opens the door you are standing at (after a chest in reach); it swings
+shut by itself once nobody has been near it or in it for two seconds
+(`DungeonDoor.CLOSE_AFTER`). The host decides, and tells every machine.
 
-**Maps.** M, or down on any pad's D-pad, puts the map up. Up on the world that is the map of
+The way to each guardian is behind a **locked door** (the same door, padlocked), chosen when
+the dungeon is built (`Dungeon._lock_up`, `Dungeon.locks`): the last doorway before the
+guardian that cannot be walked round; or, where the guardian's room has several ways in, all
+of them. The **key** is in the small chest furthest from the way in on the near side (one key
+per door where there are chests enough). Opening that chest lifts a key out of it; the party
+holds it between them (`Dungeon.keys_held`, shown under the hearts), and pressing interact at
+the door spends it, unlocking and opening it; without a key the door rattles. Unlocked doors
+are saved with the unlocked chests (they stay unlocked, and shut).
+
+**Rooms' chests and what they ask.** A room's small chest stands in the middle of the room
+(`Dungeon._centre_chests`, clear of the stairs and the doorways), and every room with one asks
+something of the party first (`RoomPuzzle`), chosen when the dungeon is built from its name
+(`Dungeon._set_puzzles`: the seven kinds in an order of the dungeon's own, each room taking the
+next one it can have):
+
+- **Open**: the chest is there from the start.
+- **Fight**: the chest appears once every monster that lives in the room is beaten. Step into
+  the room with them and a portcullis drops over each of its doors (`DungeonDoor.set_barred`):
+  nobody gets in or out, and a barred door rattles at the interact button. Beat them and the
+  bars lift and the doors swing open. Leave nobody alive in there and the bars lift too.
+- **Torches**: the room is dark -- its lamps turned right down (`Dungeon.DARK_SHARE`) -- and its
+  braziers are cold, a glow of embers in each (`DungeonTorch`). Light them with the interact
+  button, or a lantern's fire beside one; every one lit gives up the chest and lights the room.
+- **Switch**: a plate in the floor (`FloorSwitch`) hidden under one of a few crates anybody can
+  pick up and throw, as on the map (a rock in the forest), or under a stone block
+  (`PushBlock`) -- walk into a face of it and keep walking and it slides 2 m the other way, if
+  there is room. Once uncovered the plate shows; step on it.
+- **Gap**, **water** and **wind**: the chest is there from the start, but across something
+  (`RoomFloor`). The room's floor is laid again in cells of about 2 m, some left open, in one
+  of a few shapes -- a band across the room with the chest on a ledge against a wall, a ring
+  round an island in the middle, or (water only) the whole room flooded. Every doorway stays on
+  floor and joined to the others without crossing anything, so none of these rooms is ever in
+  the way of going on, and no key is ever put across a gap or a chasm.
+  - *Gap*: a pit at least 7.6 m across -- a running jump with the feather carries about 6 m, a
+    dash jumped off the lip 9 to 11. Or fire the hookshot into the brass-ringed post on the
+    ledge (or the wall behind it) and be pulled over.
+  - *Water*: deep water with a winding path of stones through it (each cell its own cost to
+    cross, so the cheapest way meanders). Too deep and cold to swim, flippers or not: step off
+    and you are put back, a point down, as in the river.
+  - *Wind*: a chasm a storey deep with a narrow bridge (1.3 m) over it, and a wind blowing
+    across the bridge at 9 m/s -- faster than anyone walks, so a walker is blown off. A dash is
+    not blown about (it sets its own pace), and nor is anyone in iron boots.
+
+  Drop into a pit and you are put back where you last stood clear of every pit, water and
+  bridge (`Dungeon.safe_at`), a heart down. A monster living in such a room keeps to its near
+  side (a flooded room's island, where it guards the chest), and one knocked into the pit or
+  the water is gone, and pays out.
+
+The host watches each room and tells every machine when it is solved; a solved room is saved
+with the unlocked chests, and sent to anyone joining.
+
+, puts the map up. Up on the world that is the map of
 the world (`MapScreen`); for anyone down a dungeon it is that dungeon's map in their own pane
-(`DungeonMap`): a rectangle for each room somebody on this machine has walked into, a line for
-each hall and doorway joining them, a gold mark on a locked door, the way in, the guardian's
-room once found, and everyone who is down there. Rooms found are not saved.
+(`DungeonMap`), drawn as a sheet of parchment: the dungeon's floor plan (`DungeonAtlas.layout`),
+every room where it is and as big as it is, so rooms that share a wall share an edge on the
+sheet and each doorway is a gap in it, with a post either side. Each room shows a picture of
+itself from straight above, inked in the parchment's colours. Only the rooms somebody on this
+machine has walked into are pictured; a room through a doorway out of one of them is a faint
+outline. Over the pictures go the chests not yet opened, a gold mark on a locked door,
+the way in, the guardian once its room is found, and everyone who is down there. The pictures
+are taken once, under the loading screen (`DungeonAtlas.photograph`), with the monsters, the
+chests and the doors hidden for that frame. Rooms found are not saved.
 
 A camera up on the map leaves the dungeons' render layer out, and one down in a dungeon leaves
 out the open sea, which runs to the horizon over where the dungeons are kept
@@ -671,8 +771,9 @@ prints the list.
 ### The house in town
 
 The town has a house (`DungeonEntrance.Kind.HOUSE`, placed by `place_house` from a generator of
-its own, clear of the Bug Collector, the well and the paths, always facing south): the restaurant kit's
-walls on a stone footing, under a tiled roof, with its door standing open. Walking in at the
+its own, clear of the Bug Collector, the well and the paths, always facing south): the medieval hexagon pack's
+`building_home_A`, red-roofed, stood up at `TOWN_SCALE` (7) so that its door is a door somebody
+fits through. Walking in at the
 door goes to its inside (`HouseRoom`), a room kept in the cliff rooms' row and built like them
 as a `Dungeon` in code: the restaurant kit's walls round a board floor, and the furniture kit's
 bed, couch, armchair, table and chairs, with a stove and a sink along the far wall and a chest
@@ -680,9 +781,16 @@ of savings at the foot of the bed. What is in it and where is the `THINGS` table
 `house_room.gd`. It is `home`, so the camera lights it like a house rather than like
 underground, and `DungeonKit` leaves it alone.
 
-The shop is the same building under a blue roof (`place_house(chunk, true)`, at least 20 m
-from the house), and its inside the same room furnished as a shop (`ShopRoom`, which shares
-`HouseRoom.make_shell` and `furnish`).
+The shop is the pack's taller `building_home_B` under a blue roof, with a SHOP board over its
+door (`place_house(chunk, true)`, at least 20 m from the house). Its door is up a flight of
+steps, which are a slope to walk on, a little gentler than they are drawn. Its inside is the
+house's room furnished as a shop (`ShopRoom`, which shares `HouseRoom.make_shell` and
+`furnish`).
+
+Which model each is, where its walls are and where its door is, measured on the model, is the
+`TOWN_BUILDINGS` table in `dungeon_entrance.gd`: another building of the pack is a row there
+(`KayKit.building(model, color)`; blue, green, red or yellow). The pack's `fbx`, `obj` and
+`SOURCE` folders are `.gdignore`d, as in the other KayKit packs.
 
 **Saved.** Entrances found (`revealed_entrances`) and big chests unlocked (`unlocked_chests`)
 go in the world save; guardians come back on every load, like the dragon, but an opened chest
@@ -726,12 +834,27 @@ right now:
 | Claw swipe | 0–10 m, front | Hardest single hit; rears up and rakes down |
 | Wing flap | 0–11 m, all round | Answer to crowding it; shoves everyone out and up |
 | Tail sweep | 0–14 m, **behind** | The big one. 34 m/s — enough to clear the platform |
-| Fire breath | 7–26 m, narrow cone | Long tell, then leaves burning ground behind |
+| Fire breath | 7–26 m, narrow cone | Long tell, then burns whoever is in the cone while it pours (a point at a time, at most once every 0.6 s: two points standing in it, one stepping out) |
 
 Getting behind it is a real tactic with a real downside, and the breath cannot be used point
 blank. Every attack telegraphs for at least 0.4 s before it lands, and the damage fires on the
 frame its animation crosses the `hit_at` time in `Dragon.ATTACKS` — so a tell always means what
-it looks like. Below half health it enrages: everything speeds up and the breath lays more fire.
+it looks like. Below half health it enrages: everything speeds up. The breath leaves nothing burning on the
+ground: it hurts while it pours, and from the air where it lands (a point to anyone within
+2.4 m).
+
+**The breath's fire** is its own (`FlameStream`, `scripts/visual/dragon_fire.gdshader`), not
+the pack's: three streams of GPU particles from the jaws -- a narrow white-hot core burning
+orange then red, bigger billows that roll out, swell and turn to dark smoke that rises, and
+embers flung further that fall as they cool -- and a flickering light a third of the way along
+that lights the head and the ground. Each part is thrown hard and braked by the air
+(damping): the fastest of the core is braked just enough to stop at the target, the slower
+short of it, which fills the stream from end to end; the cone is fanned out sideways more than
+up and down. Every puff is a ragged ball of scrolling noise on a camera-facing quad, coloured
+by its emitter's ramp, blended premultiplied so flame adds light and smoke darkens, and faded
+out over a metre where it meets the ground. The stream follows the jaws as the head moves;
+what has been thrown flies on where it was thrown. The same stream pours the fire it breathes
+from the air.
 
 Knocked off the platform, you climb back. If *everyone* is off it for six seconds the fight
 resets — the dragon heals to full and goes dormant, and you start again. Killing it wins the run.
@@ -775,7 +898,7 @@ Flights are not sent over the network as positions: the host says "take off with
 round the map, smoothed, with a height profile worked out by looking down at the ground every
 2 m so it climbs before cliffs rather than through them. Fire is sent as the points it lands on.
 
-Dragon fire -- from the air or in the fight -- and every other fire in the game burns long
+Every fire left burning on the ground (the lantern's, a burning tree) burns long
 grass, flowers and leaves where it lands, and melts the snow to wet ground, which comes back
 over about three minutes.
 
@@ -888,6 +1011,7 @@ $GODOT --path . -- --solo --capture=/tmp/map.png --capture-overview   # photogra
 $GODOT --path . -- --solo --capture=/tmp/gear.png --capture-gear      # photograph the gear panel
 $GODOT --path . -- --solo --goto=dragon --capture=/tmp/d.png --capture-dragon=claw@0.45   # hold a dragon pose
 $GODOT --path . -- --solo --capture=/tmp/fly.png --capture-dragon=fly@24 --capture-delay=60 # mid-flight, breathing fire
+$GODOT --path . -- --solo --capture=/tmp/breath.png --capture-dragon=breath@1.3 --capture-breath-at=0.8 # its breath, 0.8 s in
 $GODOT --path . -- --solo --slots=4 --capture=/tmp/armor.png --capture-armor=2         # heroes lined up at an armour level
 $GODOT --path . -- --solo --slots=4 --capture=/tmp/charge.png --capture-charge=release # every charged attack at once
 $GODOT --path . -- --solo --goto=ramp                # start at the foot of the mountain's ascent (also: dragon, or a biome id)

@@ -52,6 +52,9 @@ func _ready() -> void:
 	_test_decor()
 	_test_kit_and_house()
 	_test_rooms_and_keys()
+	await _test_sight_and_stairs()
+	await _test_room_puzzles()
+	await _test_room_floors()
 
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -417,6 +420,9 @@ func _is_rest(pose: Dictionary) -> bool:
 func _poses_known_bones(clip_name: String) -> bool:
 	for frame: Dictionary in DragonAnimator.clip(clip_name):
 		for bone: String in frame["pose"]:
+			## A pose can also shift the body and fan the wing fingers, which are not bones.
+			if bone in [DragonAnimator.SHIFT, DragonAnimator.SPREAD, DragonAnimator.OPEN]:
+				continue
 			if not DragonAnimator.DRIVEN_BONES.has(bone):
 				return false
 	return true
@@ -3553,10 +3559,10 @@ func _test_dungeons() -> void:
 	_check("every map has all eight dungeon entrances' biomes, temples in both tiers (40 seeds)",
 			missing == "", missing)
 
-	## And each one actually gets built in its chunk -- and the desert's stairwell can be walked
-	## down to its door.
+	## And each one actually gets built in its chunk -- and the desert's mine is shut by a rock
+	## the glove can lift.
 	var unbuilt := ""
-	var stairs_ok := true
+	var mine_ok := true
 	for world_seed in [3, 8, 17, 23, 31, 42]:
 		var plan := WorldGenerator.plan(world_seed)
 		for id: StringName in plan["entrances"]:
@@ -3569,16 +3575,12 @@ func _test_dungeons() -> void:
 			if chunk.entrance == null:
 				unbuilt += " seed %d: %s;" % [world_seed, id]
 			elif id == &"desert":
-				var well := chunk.terrain.stairwell
-				var bottom := Vector2i(well.position.x + 1, well.end.y - 1)
-				stairs_ok = stairs_ok and chunk.terrain.reach[bottom.y * chunk.terrain.size + bottom.x] == 1 \
-						and chunk.terrain.level(bottom.x, bottom.y) \
-								== chunk.terrain.base_level - WorldGenerator.STAIRWELL_DEPTH \
-						and chunk.can_lift(chunk.entrance._rock_index)
+				var mine := chunk.entrance
+				mine_ok = mine_ok and mine.get_node_or_null("Mine") != null and not mine.revealed \
+						and chunk.can_lift(mine._rock_index)
 			chunk.free()
 	_check("every entrance finds a place in its chunk (6 seeds)", unbuilt == "", unbuilt)
-	_check("the desert's stairwell can be walked down to its door, under a rock the glove can lift",
-			stairs_ok)
+	_check("the desert's mine is shut by a rock the glove can lift", mine_ok)
 
 	## The scenes: each has somewhere to arrive, a way out, skeletons, chests, a guardian and a
 	## big chest holding its reward, locked until the guardian falls.
@@ -3996,7 +3998,7 @@ func _test_other_arms() -> void:
 	_check("and then the mug is full again", barbarian.item_ready(ItemDB.MUG)
 			and barbarian.visual.held_path("handslot.l").get_file() == "mug_full.gltf")
 	_check("the mug crosses the wire on the end of the list, moving nothing",
-			ItemDB.ORDER[ItemDB.ORDER.size() - 1] == ItemDB.MUG
+			ItemDB.ORDER.find(ItemDB.MUG) == 22
 			and ItemDB.ORDER.find(ItemDB.SHIELD_UP) == 21)
 	dummy.queue_free()
 	if barbarian.visual != null:
@@ -4767,8 +4769,8 @@ func _test_kit_and_house() -> void:
 	print("\n--- dungeon kit and the house in town")
 	var absent := ""
 	var models := DungeonKit.all_models() + HouseRoom.all_models()
-	for side: Array in [DungeonEntrance.HOUSE_FRONT, DungeonEntrance.HOUSE_BACK, DungeonEntrance.HOUSE_SIDE]:
-		models.append_array(KayKit.paths(KayKit.restaurant, side))
+	for made: Dictionary in DungeonEntrance.TOWN_BUILDINGS.values():
+		models.append(KayKit.building(made["model"], made["color"]))
 	for path in models:
 		if not ResourceLoader.exists(path) or KayKit.mesh_of(path) == null:
 			absent += " " + path.get_file()
@@ -4778,6 +4780,8 @@ func _test_kit_and_house() -> void:
 	## them on top of what the layout put there or in a hall's mouth.
 	var bare := ""
 	var crowded := ""
+	var unmapped := ""
+	var doorways := ""
 	var plan := {}
 	for index in Dungeon.IDS.size():
 		var id := Dungeon.IDS[index]
@@ -4789,12 +4793,95 @@ func _test_kit_and_house() -> void:
 		var decor := dungeon.get_node_or_null("KitDecor")
 		var shown := 0
 		var pieces := 0
+		## Not counting a flight of stairs, which is its own model.
 		for node in dungeon.get_node("Geometry").get_children():
-			if (node as Node3D).visible:
+			if (node as Node3D).visible and not node is StairSpot:
 				shown += 1
+		var trees := 0
+		var grass := 0
 		if kit != null:
 			for batch in kit.get_children():
-				pieces += (batch as MultiMeshInstance3D).multimesh.instance_count
+				if batch is MultiMeshInstance3D:
+					pieces += (batch as MultiMeshInstance3D).multimesh.instance_count
+					if String(batch.name).begins_with("Tree_"):
+						trees += (batch as MultiMeshInstance3D).multimesh.instance_count
+				elif String(batch.name).ends_with("_grass"):
+					grass += 1
+		if DungeonKit.theme_of(dungeon).get("woods", false):
+			var floors := 0
+			var stone := false
+			## A room's floor laid again (RoomFloor) is grass in its pieces, not the box put away.
+			for node in DungeonKit._pieces(dungeon, dungeon.get_node("Geometry")):
+				if node is CSGBox3D and (node as CSGBox3D).size.y <= DungeonKit.FLOOR_HEIGHT:
+					floors += 1
+				stone = stone or (node is CSGBox3D and not (node as CSGBox3D).use_collision)
+			for batch in kit.get_children():
+				stone = stone or String(batch.name).contains("floor_tile") or String(batch.name).contains("_wall")
+			_check("the %s is grass underfoot and trees for walls, still solid (%d trees)" % [id, trees],
+					grass == floors and trees > 60 and not stone)
+		## Its map: the floor plan, every room on it and none over another, all of them joined up
+		## by doorways, and no corridors: two rooms that join share a wall, the doorway in it.
+		var sheet := DungeonAtlas.layout(dungeon)
+		var on_sheet: Dictionary = sheet["rooms"]
+		var reached := {0: true}
+		for _pass in on_sheet.size():
+			for join: Dictionary in sheet["joins"]:
+				if reached.has(join["a"]) or reached.has(join["b"]):
+					reached[join["a"]] = true
+					reached[join["b"]] = true
+		var overlaps := 0
+		for room: int in on_sheet:
+			for other: int in on_sheet:
+				if other > room and (on_sheet[room] as Rect2).grow(-0.05).intersects(
+						(on_sheet[other] as Rect2).grow(-0.05)):
+					overlaps += 1
+		var apart := 0
+		for join: Dictionary in sheet["joins"]:
+			var one: Rect2 = on_sheet[join["a"]]
+			var two: Rect2 = on_sheet[join["b"]]
+			var at: Vector2 = join["at"]
+			if not (one.grow(0.05).has_point(at) and two.grow(0.05).has_point(at)):
+				apart += 1
+		if on_sheet.size() != dungeon.areas.size() or overlaps > 0 or reached.size() != on_sheet.size() \
+				or apart > 0:
+			unmapped += " %s (%d rooms, %d drawn, %d overlapping, %d joined, %d apart);" % [id,
+					dungeon.areas.size(), on_sheet.size(), overlaps, reached.size(), apart]
+		## How its rooms are laid out (Dungeon.areas): no cell of a room has two doorways out on
+		## one side, and the cells of a room have no wall between them.
+		var walls: Array[Rect2] = []
+		for node in dungeon.get_node("Geometry").get_children():
+			var wall := node as CSGBox3D
+			if wall != null and wall.size.y > DungeonKit.FLOOR_HEIGHT:
+				walls.append(Rect2(wall.position.x - wall.size.x * 0.5, wall.position.z - wall.size.z * 0.5,
+						wall.size.x, wall.size.z))
+		for area in dungeon.areas.size():
+			var own: Array = dungeon.area_cells[area]
+			for cell: Rect2 in own:
+				var sides := {}
+				for other in dungeon.areas.size():
+					if other == area:
+						continue
+					for piece: Rect2 in dungeon.area_cells[other]:
+						var way := Dungeon._doorway(cell, piece, walls)
+						if way.is_empty():
+							continue
+						var at: Vector2 = way["at"]
+						var side := ("E" if at.x > cell.get_center().x else "W") if way["across_x"] \
+								else ("S" if at.y > cell.get_center().y else "N")
+						sides[side] = int(sides.get(side, 0)) + 1
+				for side: String in sides:
+					if sides[side] > 1:
+						doorways += " %s room %d: %d doorways %s;" % [id, area, sides[side], side]
+				for piece: Rect2 in own:
+					if piece == cell or not piece.grow(0.05).intersects(cell):
+						continue
+					var way := Dungeon._doorway(cell, piece, walls)
+					var shared := minf(cell.end.y, piece.end.y) - maxf(cell.position.y, piece.position.y) \
+							if way.get("across_x", true) else minf(cell.end.x, piece.end.x) - maxf(cell.position.x, piece.position.x)
+					## Less the wall shared with the next room at either end, which stands half over the
+					## floor of each.
+					if way.is_empty() or float(way["width"]) < shared - 0.8:
+						doorways += " %s room %d: a wall between two of its cells;" % [id, area]
 		var solids := 0
 		if decor != null:
 			for node in decor.get_children():
@@ -4825,6 +4912,10 @@ func _test_kit_and_house() -> void:
 			again.free()
 		dungeon.free()
 	_check("every dungeon is built of the kit's stone, with things in its rooms", bare == "", bare)
+	_check("every dungeon's map is its floor plan, rooms side by side and joined at their doorways", unmapped == "",
+			unmapped)
+	_check("no room has two doorways on one side of a cell, and a room's cells have no wall between",
+			doorways == "", doorways)
 	_check("and nothing stands on a monster, a chest, a brazier or a door", crowded == "", crowded)
 
 	## The rooms behind the cliff doors too.
@@ -4933,19 +5024,27 @@ func _test_rooms_and_keys() -> void:
 	print("\n--- rooms, locked doors and keys")
 	var wrong := ""
 	var unlocked := ""
+	var doorless := ""
 	for index in Dungeon.IDS.size():
 		var id := Dungeon.IDS[index]
 		var dungeon := (load(Dungeon.scene_path(id)) as PackedScene).instantiate() as Dungeon
 		add_child(dungeon)
 		dungeon.dungeon_id = id
 		dungeon.build(index)
-		var floors := 0
+		var woods: bool = DungeonKit.theme_of(dungeon).get("woods", false)
+		## A room of several cells (Room<n>_<cell>) is one area.
+		var named := {}
 		for node in dungeon.get_node("Geometry").get_children():
 			if node is CSGBox3D and (node as CSGBox3D).size.y <= DungeonKit.FLOOR_HEIGHT:
-				floors += 1
+				named[String(node.name).get_slice("_", 0)] = true
+		var floors := named.size()
+		var halls := 0
+		for floor_name: String in named:
+			if not floor_name.begins_with("Room"):
+				halls += 1
 		var start := dungeon.area_at(dungeon.entry_position())
 		var reach := dungeon.steps_from(start)
-		## Every room and hall is an area, all of them joined up, each doorway wide enough.
+		## Every room is an area (there are no halls), all of them joined up, each doorway wide enough.
 		var narrow := 0
 		for link in dungeon.links:
 			if float(link["width"]) < 1.5:
@@ -4954,35 +5053,44 @@ func _test_rooms_and_keys() -> void:
 		var small := 0
 		for which in dungeon.areas.size():
 			var area := dungeon.areas[which]
-			if not dungeon.halls[which] and (area.size.x < PlayerCamera.ROOM_LEAST.x
+			if (area.size.x < PlayerCamera.ROOM_LEAST.x
 					or area.size.y < PlayerCamera.ROOM_LEAST.y):
 				small += 1
 		if dungeon.areas.size() != floors or reach.size() != floors or narrow > 0 \
-				or dungeon.links.size() < floors - 1 or small > 0:
-			wrong += " %s (%d floors, %d areas, %d reached, %d links, %d narrow, %d small);" % [id,
-					floors, dungeon.areas.size(), reach.size(), dungeon.links.size(), narrow, small]
+				or dungeon.links.size() < floors - 1 or small > 0 or halls > 0:
+			wrong += " %s (%d floors, %d areas, %d reached, %d links, %d narrow, %d small, %d halls);" % [id,
+					floors, dungeon.areas.size(), reach.size(), dungeon.links.size(), narrow, small, halls]
+		## A door in every doorway out of a room, at the floor it opens onto, with the wall
+		## carried on over it to the top, and down under it to a lower floor beside it.
+		for link: Dictionary in dungeon.links:
+			var door := link["door"] as DungeonDoor
+			var level := maxf(dungeon.area_floor[link["a"]], dungeon.area_floor[link["b"]])
+			var step := level - minf(dungeon.area_floor[link["a"]], dungeon.area_floor[link["b"]])
+			if door == null or door.is_open or not is_equal_approx(door.position.y, level) \
+					or door.get_node_or_null("Over0") == null and not woods \
+					or (door.get_node_or_null("Under0") != null) != (step > 0.1):
+				doorless += " %s %d-%d;" % [id, link["a"], link["b"]]
 		## One door locked on the way to the guardian, its key in a chest on this side of it.
-		var sound := dungeon.doors.size() >= 1 and dungeon.key_chests.size() >= 1 \
-				and dungeon.key_chests.size() <= dungeon.doors.size()
+		var sound := dungeon.locks.size() >= 1 and dungeon.key_chests.size() >= 1 \
+				and dungeon.key_chests.size() <= dungeon.locks.size()
 		if sound:
-			var door := dungeon.doors[0]
+			var door := dungeon.locks[0]
 			var shut: Array = []
-			for other in dungeon.doors:
+			for other in dungeon.locks:
 				shut.append(other.link)
 			var near := dungeon.steps_from(start, shut)
 			var key_chest := dungeon.key_chests[0]
 			sound = not near.has(dungeon.area_at(dungeon.boss.global_position)) \
 					and near.has(dungeon.area_at(key_chest.global_position)) \
 					and key_chest != dungeon.big_chest and key_chest.holds_key \
-					and dungeon.keys_held() == 0 and not door.is_open
+					and dungeon.keys_held() == 0 and door.is_locked()
 			key_chest.set_open_quietly()
 			sound = sound and dungeon.keys_held() == 1
-			LockedDoor.open_named(get_tree(), PackedStringArray([String(door.name)]))
-			sound = sound and door.is_open and dungeon.keys_held() == 0 \
-					and dungeon.steps_from(start, shut.slice(1)).has(dungeon.area_at(dungeon.boss.global_position)) \
-					and LockedDoor.opened_names(get_tree()).has(String(door.name))
+			DungeonDoor.unlock_named(get_tree(), PackedStringArray([String(door.name)]))
+			sound = sound and not door.is_locked() and dungeon.keys_held() == 0 and not door.is_open \
+					and DungeonDoor.unlocked_names(get_tree()).has(String(door.name))
 		if not sound:
-			unlocked += " %s (%d doors, %d key chests);" % [id, dungeon.doors.size(), dungeon.key_chests.size()]
+			unlocked += " %s (%d locks, %d key chests);" % [id, dungeon.locks.size(), dungeon.key_chests.size()]
 		if index == 0:
 			var spot := dungeon.entry_position()
 			var inside := dungeon.area_at(spot)
@@ -4994,8 +5102,10 @@ func _test_rooms_and_keys() -> void:
 					dungeon.area_at(over, inside) == inside and dungeon.area_at(beyond, inside) != inside
 					and dungeon.area_at(over) != inside)
 		dungeon.free()
-	_check("every dungeon is rooms and halls joined by doorways", wrong == "", wrong)
+	_check("every dungeon is rooms joined by doorways in the walls between them", wrong == "", wrong)
 	_check("each has its guardian behind a locked door, and a key to find for it", unlocked == "", unlocked)
+	_check("every doorway out of a room has a shut door in it, walled over to the top", doorless == "",
+			doorless)
 
 	var room := CaveRoom.make(CaveRoom.cave_id(60, 0), CaveRoom.Kind.MONSTERS, 3, 0)
 	add_child(room)
@@ -5004,6 +5114,120 @@ func _test_rooms_and_keys() -> void:
 			room.areas.size() == 1 and room.links.is_empty() and room.doors.is_empty()
 			and room.area_at(room.entry_position()) == 0)
 	room.free()
+
+
+## Walls three tiers high, rooms up a flight of stairs, doors that open and shut, and monsters
+## that see by a cone and forget what they have not seen for a while.
+func _test_sight_and_stairs() -> void:
+	print("\n--- tall walls, stairs, doors and a monster's sight")
+	var dungeon := (load(Dungeon.scene_path(&"desert")) as PackedScene).instantiate() as Dungeon
+	add_child(dungeon)
+	dungeon.dungeon_id = &"desert"
+	dungeon.build(2)
+	var short := 0
+	for node in dungeon.get_node("Geometry").get_children():
+		if node is CSGBox3D and (node as CSGBox3D).size.y > DungeonKit.FLOOR_HEIGHT:
+			var box := node as CSGBox3D
+			if box.position.y + box.size.y * 0.5 < DungeonKit.WALL_SHOWN - 0.01:
+				short += 1
+	_check("every wall is three tiers high", short == 0
+			and is_equal_approx(DungeonKit.WALL_SHOWN, DungeonKit.TIER * 3.0), "%d short" % short)
+	var stairs := dungeon.find_children("*", "StairSpot", true, false)
+	var raised := -1
+	for index in dungeon.areas.size():
+		if dungeon.area_floor[index] > DungeonKit.TIER - 0.1:
+			raised = index
+	var climbs := false
+	if not stairs.is_empty() and raised >= 0:
+		var flight := stairs[0] as StairSpot
+		var top := flight.to_global(Vector3(0, 0, -flight.run + 0.2))
+		var local := dungeon.to_local(top)
+		## The top of the flight is at the raised room's doorway, as high as its floor.
+		var door_up: DungeonDoor = null
+		for door in dungeon.doors:
+			if absf(door.position.y - dungeon.area_floor[raised]) < 0.05:
+				door_up = door
+		climbs = is_equal_approx(flight.height_at(top), DungeonKit.TIER) \
+				and is_equal_approx(flight.height_at(flight.global_position), 0.0) \
+				and door_up != null and Vector2(local.x, local.z).distance_to(
+						Vector2(door_up.position.x, door_up.position.z)) < 1.0
+	_check("the desert's guardian is a tier up, at the top of a flight of stairs to its door",
+			stairs.size() == 1 and raised >= 0 and climbs)
+	var forest := (load(Dungeon.scene_path(&"forest")) as PackedScene).instantiate() as Dungeon
+	_check("and the forest has no stairs", forest.find_children("*", "StairSpot", true, false).is_empty())
+	forest.free()
+
+	## What is in the way of a monster's sight is only there to be seen once the physics has
+	## stepped with it in.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	## A hero, and the first monster.
+	var pid := PlayerRegistry.make_pid(1, 3)
+	PlayerRegistry.add_entry(pid, &"knight")
+	var hero := PlayerCharacter.new()
+	Combatant.setup_body(hero, 0.42, 1.6)
+	add_child(hero)
+	hero.configure(pid, ArchetypeDB.get_archetype(&"knight"))
+	## Stood in the middle of the way-in room, looking north across it.
+	var monster := dungeon.monsters[0]
+	var home_room := dungeon.areas[dungeon.area_at(monster.home_position)]
+	var kept_in := monster.patrol_route.size() >= 3
+	for spot in monster.patrol_route:
+		var flat := dungeon.to_local(spot)
+		kept_in = kept_in and home_room.grow(0.01).has_point(Vector2(flat.x, flat.z))
+	_check("a monster has a round of a few spots to walk, inside its own room", kept_in)
+	var hall := dungeon.areas[dungeon.area_at(dungeon.entry_position())]
+	monster.global_position = dungeon.to_global(Vector3(hall.get_center().x, 0.1, hall.get_center().y))
+	monster.rotation.y = PI
+	var ahead := monster.facing()
+	var sees_ahead := false
+	hero.global_position = monster.global_position + ahead * 4.0
+	sees_ahead = monster.can_see(hero.global_position, hero)
+	var sees_behind := monster.can_see(monster.global_position - ahead * 4.0, hero)
+	var sees_aside := monster.can_see(monster.global_position + ahead.rotated(Vector3.UP, PI * 0.4) * 4.0, hero)
+	var sees_far := monster.can_see(monster.global_position + ahead * (monster.data.aggro_range + 1.0), hero)
+	_check("a monster sees what is in the cone in front of it, and nothing behind or beside it",
+			sees_ahead and not sees_behind and not sees_aside and not sees_far)
+	_check("its cone is not drawn unless asked for (--sight-cones)",
+			monster.get_node_or_null("SightCone") == null)
+	## With the debug flag, down in a dungeon it is a fan on the floor, cut short by the walls.
+	Monster.show_sight = true
+	monster._fan = null
+	monster._use_fan()
+	Monster.show_sight = false
+	_check("with --sight-cones, down in a dungeon its cone is drawn as a fan on the floor",
+			monster.get_node_or_null("SightCone") is MeshInstance3D)
+
+	## Seen: it gives chase. Then out of its sight: five seconds on it gives up and goes back.
+	hero.global_position = monster.global_position + ahead * 4.0
+	monster._look()
+	var chasing := monster.alerted and monster.state == Monster.State.CHASE
+	hero.global_position = monster.global_position - ahead * (monster.data.aggro_range + 4.0)
+	for step in 40:
+		monster._physics_process(0.1)
+	var still := monster.alerted
+	for step in 14:
+		monster._physics_process(0.1)
+	_check("once seen it gives chase, and five seconds out of its sight it goes back to its round",
+			chasing and still and not monster.alerted
+			and monster.state in [Monster.State.PATROL, Monster.State.IDLE])
+
+	## A shut door is in the way of its sight; open, it is not.
+	var door := dungeon.doors[0]
+	var across := door.global_basis.z
+	var near_side := door.global_position + across * 2.5 + Vector3.UP * 0.1
+	var far_side := door.global_position - across * 2.5 + Vector3.UP * 0.1
+	monster.global_position = near_side
+	monster.rotation.y = atan2(-across.x, -across.z)
+	_check("it cannot see through a shut door", not door.is_open
+			and not monster.can_see(far_side, hero))
+	hero.global_position = door.global_position + across * 1.5
+	_check("a player at a door can open it", DungeonDoor.reachable(get_tree(), hero.global_position) == door)
+	door._net_set_open(true)
+	_check("and it is open", door.is_open and not door.is_locked())
+	PlayerRegistry.bodies.erase(pid)
+	hero.free()
+	dungeon.free()
 
 
 ## The effects packs (Vfx): what each effect is made of once the game has trimmed it.
@@ -5083,11 +5307,21 @@ func _test_effects() -> void:
 	var stream := FlameStream.new()
 	add_child(stream)
 	stream.pour(func() -> Vector3: return Vector3(0.0, -490.0, 0.0), Vector3(6.0, -500.0, 0.0))
-	var thrown := stream.find_children("*", "CPUParticles3D", true, false)
-	var settings := thrown[0] as CPUParticles3D if thrown.size() == 1 else null
-	_check("a dragon's breath is one stream thrown down at the ground",
-			settings != null and settings.gravity == Vector3.ZERO and settings.direction.x > 0.4
-			and settings.direction.y < -0.7)
+	var thrown := stream.find_children("*", "GPUParticles3D", true, false)
+	var aim := -stream.global_basis.z
+	var core := stream.get_node_or_null("Core") as GPUParticles3D
+	var reach := 0.0
+	if core != null:
+		## The fastest puff of the core, braked as it is, stops at the target.
+		var process := core.process_material as ParticleProcessMaterial
+		reach = process.initial_velocity_max * process.initial_velocity_max / (2.0 * process.damping_max)
+	_check("a dragon's breath is a core, billows and embers, thrown down at the ground from the jaws",
+			thrown.size() == 3 and aim.x > 0.4 and aim.y < -0.7
+			and stream.global_position.is_equal_approx(Vector3(0.0, -490.0, 0.0)),
+			"%d parts, aimed %s" % [thrown.size(), aim])
+	_check("its core comes to a stop at the target",
+			absf(reach - Vector3(0.0, -490.0, 0.0).distance_to(Vector3(6.0, -500.0, 0.0))) < 0.1, "%.2f" % reach)
+	_check("and it lights the ground it pours on", stream.get_node_or_null("Glow") is OmniLight3D)
 	stream.free()
 
 	var holder := Node3D.new()
@@ -5119,3 +5353,376 @@ func _test_effects() -> void:
 			(orb.transform.basis * Vector3.RIGHT).z < -0.9)
 	bolt.free()
 
+
+
+func _test_room_puzzles() -> void:
+	print("\n--- what a room asks before it gives up its chest")
+	var kinds := {}
+	var wrong := ""
+	for index in Dungeon.IDS.size():
+		var id := Dungeon.IDS[index]
+		var dungeon := (load(Dungeon.scene_path(id)) as PackedScene).instantiate() as Dungeon
+		add_child(dungeon)
+		dungeon.dungeon_id = id
+		dungeon.build(index)
+		var flights := dungeon.stair_flights(0.5)
+		for chest in dungeon.chests:
+			if chest == dungeon.big_chest:
+				continue
+			var room := dungeon.area_at(chest.global_position)
+			var at := dungeon.to_local(chest.global_position)
+			var flat := Vector2(at.x, at.z)
+			var puzzle: RoomPuzzle = null
+			for each in dungeon.puzzles:
+				if each.chests.has(chest):
+					puzzle = each
+			if puzzle == null or puzzle.area != room:
+				wrong += " %s: %s has no puzzle;" % [id, chest.name]
+				continue
+			kinds[puzzle.kind] = true
+			## In the middle of its room (or near it), not on the stairs or in a doorway.
+			var in_way := Dungeon._in_any(flights, flat)
+			for link: Dictionary in dungeon.links:
+				in_way = in_way or (link["at"] as Vector2).distance_to(flat) < 3.0
+			## A room with something to cross puts its chest across it, on the far side.
+			if puzzle.room_floor != null:
+				if puzzle.room_floor.kind_at(flat) != RoomFloor.Cell.FLOOR or in_way:
+					wrong += " %s: %s not on the far side's floor at %s;" % [id, chest.name, flat]
+			elif flat.distance_to(dungeon.areas[room].get_center()) > 6.5 or in_way:
+				wrong += " %s: %s off the middle at %s;" % [id, chest.name, flat]
+			if chest.concealed != not RoomPuzzle.FROM_THE_START.has(puzzle.kind):
+				wrong += " %s: %s shown %s for a %s room;" % [id, chest.name, not chest.concealed,
+						RoomPuzzle.KIND_NAMES[puzzle.kind]]
+		for puzzle in dungeon.puzzles:
+			match puzzle.kind:
+				RoomPuzzle.Kind.FIGHT:
+					if puzzle.monsters.is_empty():
+						wrong += " %s: a fight with nobody;" % id
+				RoomPuzzle.Kind.TORCHES:
+					var lamps := 0
+					for lamp: OmniLight3D in dungeon.get_node("Lamps").get_children():
+						var spot := lamp.position
+						if dungeon.areas[puzzle.area].has_point(Vector2(spot.x, spot.z)) \
+								and lamp.light_energy > Dungeon.LAMP_ENERGY * Dungeon.DARK_SHARE + 0.01:
+							lamps += 1
+					var cold := true
+					for torch in puzzle.torches:
+						cold = cold and not torch.lit
+					if puzzle.torches.is_empty() or lamps > 0 or not cold:
+						wrong += " %s: dark room with %d torches, %d lamps lit;" % [id, puzzle.torches.size(), lamps]
+				RoomPuzzle.Kind.SWITCH:
+					if puzzle.switch == null or puzzle.uncovered():
+						wrong += " %s: a switch in plain sight;" % id
+		dungeon.free()
+	_check("every small chest stands mid-room and has its room's puzzle", wrong == "", wrong)
+	_check("the dungeons between them have every kind of room (%d kinds)" % kinds.size(),
+			kinds.size() == RoomPuzzle.Kind.size())
+
+	## Each kind solved, on the dungeon that has one of it.
+	var solved := {}
+	for index in Dungeon.IDS.size():
+		var id := Dungeon.IDS[index]
+		var dungeon := (load(Dungeon.scene_path(id)) as PackedScene).instantiate() as Dungeon
+		add_child(dungeon)
+		dungeon.dungeon_id = id
+		dungeon.build(index)
+		for puzzle in dungeon.puzzles:
+			var key := "%s%s" % [RoomPuzzle.KIND_NAMES[puzzle.kind],
+					"_block" if not puzzle.blocks.is_empty() else ("_pots" if not puzzle.pots.is_empty() else "")]
+			if solved.has(key) or RoomPuzzle.FROM_THE_START.has(puzzle.kind):
+				continue
+			solved[key] = await _solve(dungeon, puzzle)
+		dungeon.free()
+	for key: String in solved:
+		_check("a %s room gives up its chest once it is done" % key, solved[key] == "", solved[key])
+
+	## A barred door does not open, and lifts again.
+	var well := (load(Dungeon.scene_path(&"well")) as PackedScene).instantiate() as Dungeon
+	add_child(well)
+	well.dungeon_id = &"well"
+	well.build(0)
+	var door := well.doors[0]
+	door.set_barred(true)
+	door.set_open(true)
+	var held := not door.is_open and door.barred
+	door.set_barred(false)
+	door.set_open(true)
+	_check("a barred door stays shut until the bars lift", held and door.is_open and not door.barred)
+	well.free()
+
+
+func _test_room_floors() -> void:
+	print("\n--- rooms with a gap, water or a windy chasm in them")
+	var found := {}
+	var kept: Array[Dungeon] = []
+	var wrong := ""
+	for index in Dungeon.IDS.size():
+		var id := Dungeon.IDS[index]
+		var dungeon := (load(Dungeon.scene_path(id)) as PackedScene).instantiate() as Dungeon
+		add_child(dungeon)
+		dungeon.dungeon_id = id
+		dungeon.build(index)
+		var keep := false
+		for room_floor in dungeon.floors:
+			var problem := _floor_problem(dungeon, room_floor)
+			if problem != "":
+				wrong += " %s R%d (%s): %s;" % [id, room_floor.area, RoomPuzzle.KIND_NAMES[room_floor.kind], problem]
+			if not found.has(room_floor.kind):
+				found[room_floor.kind] = room_floor
+				keep = true
+		if keep:
+			kept.append(dungeon)
+		else:
+			dungeon.free()
+	_check("every such room keeps its doorways joined, and its chest across what is in the way",
+			wrong == "", wrong)
+	_check("the dungeons between them have a gap, water and a windy chasm",
+			found.has(RoomPuzzle.Kind.GAP) and found.has(RoomPuzzle.Kind.WATER)
+			and found.has(RoomPuzzle.Kind.WIND), str(found.keys()))
+	if found.size() < 3:
+		for dungeon in kept:
+			dungeon.free()
+		return
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	## The gap: too far for a running jump, a pit to fall in, and a post to hook.
+	var gap: RoomFloor = found[RoomPuzzle.Kind.GAP]
+	var pit := _cell_where(gap, RoomFloor.Cell.PIT)
+	var down := gap.dungeon.to_global(Vector3(pit.x, gap.level - RoomFloor.FALLEN - 0.5, pit.y))
+	var level := gap.dungeon.to_global(Vector3(pit.x, gap.level + 0.1, pit.y))
+	_check("down in the gap's pit is a fall; at the lip it is not yet",
+			Dungeon.fallen(get_tree(), down) and not Dungeon.fallen(get_tree(), level))
+	var post := gap.get_node_or_null("HookPost") as StaticBody3D
+	var hit := {}
+	if post != null:
+		var from := gap.dungeon.to_global(Vector3(pit.x, gap.level + 1.0, pit.y))
+		var to := post.global_position + Vector3.UP * 1.0
+		var ray := PhysicsRayQueryParameters3D.create(from, to + (to - from).normalized() * 2.0)
+		ray.collision_mask = Combatant.LAYER_WORLD | Combatant.LAYER_SCENERY | Combatant.LAYER_COMBATANT
+		hit = get_viewport().world_3d.direct_space_state.intersect_ray(ray)
+	_check("and on its ledge a post the hookshot bites, in reach from across the gap",
+			post != null and not hit.is_empty() and _on_far_side(gap, hit["position"])
+			and gap.dungeon.to_local(post.global_position).distance_to(Vector3(pit.x, gap.level, pit.y)) < Hookshot.RANGE)
+	_check("nowhere on this side is a safe spot in the gap", not gap.dungeon.safe_at(level))
+
+	## The water: deep, and back you go however you are dressed; the path is dry.
+	var pool: RoomFloor = found[RoomPuzzle.Kind.WATER]
+	var wet := _cell_where(pool, RoomFloor.Cell.WATER)
+	var dry := pool.chest_at
+	var under := Chunk.water_under(get_tree(), pool.dungeon.to_global(Vector3(wet.x, pool.level - 1.0, wet.y)))
+	_check("off the path is deep water, too cold to swim", not under.is_empty() and not under["still"]
+			and is_equal_approx(float(under["bank"]), pool.dungeon.global_position.y + pool.level))
+	_check("and on the path there is none",
+			Chunk.water_under(get_tree(), pool.dungeon.to_global(Vector3(dry.x, pool.level, dry.y))).is_empty())
+
+	## The chasm: the wind blows over it, and walking the bridge you are blown off.
+	var chasm: RoomFloor = found[RoomPuzzle.Kind.WIND]
+	var span := _bridge_ends(chasm)
+	var middle := (span[0] + span[1]) * 0.5
+	var on_bridge := chasm.dungeon.to_global(Vector3(middle.x, chasm.level, middle.y))
+	_check("over the bridge the wind blows across it, harder than anyone walks",
+			Dungeon.wind_at(get_tree(), on_bridge + Vector3.UP).length() > ArchetypeDB.get_archetype(&"knight").move_speed
+			and absf(Dungeon.wind_at(get_tree(), on_bridge + Vector3.UP).normalized().dot(
+				Vector3(span[1].x - span[0].x, 0, span[1].y - span[0].y).normalized())) < 0.01)
+	_check("on firm ground it does not",
+			Dungeon.wind_at(get_tree(), chasm.dungeon.to_global(Vector3(chasm.chest_at.x, chasm.level + 1.0, chasm.chest_at.y))) == Vector3.ZERO)
+	var pid := PlayerRegistry.make_pid(1, 3)
+	PlayerRegistry.add_entry(pid, &"knight")
+	var hero := PlayerCharacter.new()
+	Combatant.setup_body(hero, 0.42, 1.6)
+	add_child(hero)
+	hero.configure(pid, ArchetypeDB.get_archetype(&"knight"))
+	var near := chasm.dungeon.to_global(Vector3(span[0].x, chasm.level + 0.1, span[0].y))
+	var far := chasm.dungeon.to_global(Vector3(span[1].x, chasm.level + 0.1, span[1].y))
+	var along := (far - near) * Vector3(1, 0, 1)
+	var back := near - along.normalized() * 2.0
+	hero._safe_position = back
+	hero.global_position = on_bridge + Vector3.UP * 0.1
+	hero.velocity = Vector3.ZERO
+	hero.reset_physics_interpolation()
+	var health := hero.health
+	await _frames(1.5)
+	_check("standing on the bridge, the wind blows you off, into the chasm and back a heart down",
+			hero.health < health and not Dungeon.fallen(get_tree(), hero.global_position)
+			and from_flat_distance(hero.global_position, on_bridge) > 2.0
+			and chasm.dungeon.safe_at(hero.global_position),
+			"at %s, back is %s, health %d of %d" % [hero.global_position, back, hero.health, health])
+	hero.add_item(ItemDB.IRON_BOOTS)
+	hero.global_position = on_bridge + Vector3.UP * 0.1
+	hero.velocity = Vector3.ZERO
+	await _frames(1.5)
+	_check("in iron boots you stand there", hero.global_position.distance_to(on_bridge) < 0.6,
+			str(hero.global_position - on_bridge))
+	hero.apply_knockback(Vector3.RIGHT, 20.0, 0.4)
+	_check("and nothing knocks you back", hero.velocity.length() < 1.0 and hero.knockback_time <= 0.0)
+	hero.remove_item(ItemDB.IRON_BOOTS)
+	hero.add_item(ItemDB.BOOTS)
+	hero.global_position = near - along.normalized() * 1.0 + Vector3.UP * 0.1
+	hero.velocity = Vector3.ZERO
+	## Nobody holding the button, nobody letting go of it.
+	var pad := hero._input
+	hero._input = null
+	hero._dashing = true
+	hero._dash_direction = along.normalized()
+	hero._dash_speed = PlayerCharacter.DASH_SPEED
+	var could := hero._can_keep_dashing()
+	var crossed := false
+	for _frame in 90:
+		await get_tree().physics_frame
+		if (hero.global_position - near).dot(along.normalized()) > along.length() + 0.5:
+			crossed = true
+			break
+	hero.stop_dash()
+	hero._input = pad
+	_check("dashing, you go straight over", crossed and hero.global_position.y > chasm.level - 0.5,
+			"%s, could dash %s" % [hero.global_position, could])
+	hero.queue_free()
+	for dungeon in kept:
+		dungeon.free()
+
+
+## Whether `at` (the world) is over the far side of `room_floor`, the chest's.
+static func _on_far_side(room_floor: RoomFloor, at: Vector3) -> bool:
+	var local := room_floor.dungeon.to_local(at)
+	var index := room_floor.cell_index(Vector2(local.x, local.z))
+	return index >= 0 and room_floor.island[index] != 0
+
+
+static func from_flat_distance(one: Vector3, two: Vector3) -> float:
+	return Vector2(one.x - two.x, one.z - two.z).length()
+
+
+## What is wrong with a room's laid floor, or "": every doorway on floor and joined to the rest
+## on this side; the chest on the far side; the far side cut off but for the way across.
+func _floor_problem(dungeon: Dungeon, room_floor: RoomFloor) -> String:
+	var doors: Array[Vector2] = []
+	for link: Dictionary in dungeon.links:
+		if link["a"] == room_floor.area or link["b"] == room_floor.area:
+			doors.append((link["at"] as Vector2).move_toward(room_floor.rect.get_center(), 0.6))
+	if doors.is_empty():
+		return "no doorways"
+	for door in doors:
+		if room_floor.kind_at(door) != RoomFloor.Cell.FLOOR:
+			return "a doorway at %s is not on floor" % door
+	if room_floor.kind_at(room_floor.chest_at) != RoomFloor.Cell.FLOOR \
+			or room_floor.island[room_floor.cell_index(room_floor.chest_at)] == 0:
+		return "the chest is not on the far side"
+	## Over floor alone (not the bridge, not the water): which cells the doorways reach.
+	var walk := PackedByteArray()
+	walk.resize(room_floor.cells.size())
+	for index in walk.size():
+		walk[index] = 1 if room_floor.cells[index] == RoomFloor.Cell.FLOOR else 0
+	var first := room_floor.cell_index(doors[0])
+	var reached := room_floor._flood(first, walk)
+	for door in doors:
+		if reached[room_floor.cell_index(door)] == 0:
+			return "the doorways are not joined"
+	var chest := room_floor.cell_index(room_floor.chest_at)
+	match room_floor.kind:
+		RoomPuzzle.Kind.WATER:
+			if reached[chest] == 0:
+				return "no path to the chest"
+		RoomPuzzle.Kind.GAP:
+			if reached[chest] != 0:
+				return "the chest can be walked to"
+			for a in walk.size():
+				for b in walk.size():
+					if room_floor.island[a] != 0 and reached[b] != 0 \
+							and RoomFloor._apart(room_floor.cell_rect(a), room_floor.cell_rect(b)) < RoomFloor.GAP_ACROSS - 0.1:
+						return "the gap is only %.1f m" % RoomFloor._apart(room_floor.cell_rect(a), room_floor.cell_rect(b))
+		RoomPuzzle.Kind.WIND:
+			if reached[chest] != 0:
+				return "the chest can be walked to without the bridge"
+			for index in walk.size():
+				if room_floor.cells[index] == RoomFloor.Cell.BRIDGE:
+					walk[index] = 1
+			if room_floor._flood(first, walk)[chest] == 0:
+				return "the bridge does not reach the chest"
+	return ""
+
+
+## The middle of a cell of `kind` in `room_floor`, the floor plan.
+func _cell_where(room_floor: RoomFloor, kind: int) -> Vector2:
+	for index in room_floor.cells.size():
+		if room_floor.cells[index] == kind:
+			return room_floor.cell_rect(index).get_center()
+	return Vector2.INF
+
+
+## A bridge's two ends, the floor plan: the near one first.
+func _bridge_ends(room_floor: RoomFloor) -> Array[Vector2]:
+	var ends: Array[Vector2] = []
+	var span := Rect2()
+	for index in room_floor.cells.size():
+		if room_floor.cells[index] == RoomFloor.Cell.BRIDGE:
+			span = room_floor.cell_rect(index) if not span.has_area() else span.merge(room_floor.cell_rect(index))
+	var centre := span.get_center()
+	var one := Vector2(span.position.x, centre.y) if room_floor.bridge_along_x else Vector2(centre.x, span.position.y)
+	var two := Vector2(span.end.x, centre.y) if room_floor.bridge_along_x else Vector2(centre.x, span.end.y)
+	if one.distance_to(room_floor.chest_at) < two.distance_to(room_floor.chest_at):
+		ends.assign([two, one])
+	else:
+		ends.assign([one, two])
+	return ends
+
+
+## Solves `puzzle` the way a player would, near enough. Returns "" if its chest came out.
+func _solve(dungeon: Dungeon, puzzle: RoomPuzzle) -> String:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if puzzle.solved:
+		return "solved before anything was done"
+	match puzzle.kind:
+		RoomPuzzle.Kind.FIGHT:
+			for monster in puzzle.monsters:
+				monster.is_dead = true
+		RoomPuzzle.Kind.TORCHES:
+			for order in puzzle.torches.size():
+				await _frames(0.3)
+				if puzzle.solved:
+					return "solved with %d of %d torches lit" % [order, puzzle.torches.size()]
+				puzzle.torches[order].light()
+		RoomPuzzle.Kind.SWITCH:
+			if puzzle.cover_pot >= 0:
+				var other := puzzle.pots[puzzle.pots.size() - 1]
+				if other != puzzle.cover_pot:
+					dungeon.lift_prop(other).free()
+				if puzzle.uncovered():
+					return "uncovered by the wrong pot"
+				dungeon.lift_prop(puzzle.cover_pot).free()
+			else:
+				var block := puzzle.cover_block
+				var from := block.position
+				for way: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+					block._request_push(way)
+					await _frames(PushBlock.SLIDE_TIME + 0.2)
+					if block.position != from:
+						break
+				if block.position == from:
+					return "the block would not move"
+				var to := dungeon.to_local(block.global_position)
+				if not dungeon.areas[puzzle.area].grow(-0.3).encloses(Rect2(to.x - 0.95, to.z - 0.95, 1.9, 1.9)):
+					return "the block was pushed out of its room"
+			if not puzzle.uncovered():
+				return "still covered"
+			await _frames(0.5)
+			if puzzle.solved:
+				return "solved with nobody on the switch"
+			puzzle.solve()
+	await _frames(0.5)
+	var shown := true
+	for chest in puzzle.chests:
+		shown = shown and not chest.concealed and chest.visible
+	if not puzzle.solved or not shown:
+		return "solved %s, chest shown %s" % [puzzle.solved, shown]
+	if not RoomPuzzle.solved_names(get_tree()).has(String(puzzle.name)):
+		return "not remembered as solved"
+	return ""
+
+
+func _frames(seconds: float) -> void:
+	var left := seconds
+	while left > 0.0:
+		await get_tree().physics_frame
+		left -= 1.0 / Engine.physics_ticks_per_second

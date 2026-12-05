@@ -6,6 +6,15 @@ extends Node3D
 ## lands depends on when something died, which is not derivable from the seed. Pickups are this
 ## node's children, named by a running serial so the host can address them on every machine.
 
+## A liftable prop has been taken out of the ground (on every peer, as part of the lift).
+signal prop_lifted(index: int)
+
+## Every prop placed, in placement order -- the same order on every peer, so a prop's index
+## names it across the network. Each: {"node", "body", "burnable", "burnt", "liftable", "taken",
+## "radius"}, and "crate" for one anybody can lift (no glove) that breaks open when thrown. A
+## chunk's rocks, trees and crates; a dungeon's pots.
+var _props: Array[Dictionary] = []
+
 var _pickup_serial: int = 0
 ## Scatters coins round where they drop. Host only, and only for where the coins land, which is
 ## replicated -- so it needs no seed.
@@ -154,3 +163,33 @@ func spawn_crate_loot(at: Vector3) -> void:
 			value = 2
 		var offset := Vector3(_loot_rng.randf_range(-0.8, 0.8), 0.0, _loot_rng.randf_range(-0.8, 0.8))
 		_net_spawn_pickup(Pickup.Kind.GOLD, value, at + offset)
+
+
+# --- things to lift ----------------------------------------------------------------------------
+
+func is_crate(index: int) -> bool:
+	return index >= 0 and index < _props.size() and _props[index].get("crate", false)
+
+
+func can_lift(index: int) -> bool:
+	if index < 0 or index >= _props.size():
+		return false
+	var record := _props[index]
+	return record["liftable"] and not record["taken"] and not record["burnt"]
+
+
+## Takes a rock out of the ground on this peer and hands its model over, collider gone. The
+## caller decides what becomes of it. Null if it was already taken.
+func lift_prop(index: int) -> Node3D:
+	if not can_lift(index):
+		return null
+	var record := _props[index]
+	record["taken"] = true
+	var body := record["body"] as Node
+	if body != null:
+		body.queue_free()
+		record["body"] = null
+	var node := record["node"] as Node3D
+	node.get_parent().remove_child(node)
+	prop_lifted.emit(index)
+	return node

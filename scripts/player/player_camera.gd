@@ -45,8 +45,10 @@ const COLLISION_MARGIN := 0.45
 ## Metres per second the camera backs out to its full distance once nothing is in the way.
 const RELEASE_SPEED := 14.0
 
-## In a dungeon the view turns and tilts just as it does up on the map, and keeps to the room
-## its player is in: everything outside that room (and the one the camera itself is in, going
+## Going down into a dungeon the view drops behind the hero's back (the walls are three tiers
+## high and every room's doorways have doors, so the dungeon is seen from inside it), and going
+## back up it is put back as it was on the map; down there it turns, tilts and swings to
+## overhead just as it does up on the map. It keeps to the room its player is in: everything outside that room (and the one the camera itself is in, going
 ## through a doorway) is under a black sheet laid just over the wall tops (_place_mask), so the
 ## other rooms stay dark and the walls stand against nothing. The rooms are smaller than what the
 ## overhead view takes in, so their walls are on the screen; the least of them is this, across
@@ -89,6 +91,8 @@ var _showcase := 0.0
 var _browse_view := Transform3D.IDENTITY
 var _browse_target := Vector3.ZERO
 var _area: int = -1
+## The view as it was up on the map (turn, tilt, preset), kept while down in a dungeon.
+var _outside_view := Vector3(0, 0, -1)
 ## The area the camera itself is over, which shows as well while the two differ.
 var _eye_area: int = -1
 ## Four black sheets round the room, on this slot's own layer so only this camera sees them.
@@ -244,6 +248,7 @@ func _focus() -> void:
 func _update_underground() -> void:
 	var dungeon := Dungeon.containing(get_tree(), player.global_position)
 	if dungeon != _dungeon:
+		_go_down(_dungeon, dungeon)
 		_dungeon = dungeon
 		_pulled_distance = -1.0
 		_area = -1
@@ -267,6 +272,23 @@ func _update_underground() -> void:
 		camera.cull_mask = (camera.cull_mask & ~WorldBoundary.SEA_LAYER) | DayNight.DUNGEON_LAYER
 	else:
 		camera.cull_mask = (camera.cull_mask | WorldBoundary.SEA_LAYER) & ~DayNight.DUNGEON_LAYER
+
+
+## Down into a dungeon (not a house): the view drops behind the hero's back, a cut like the door
+## is. Back up: as it was before.
+func _go_down(from: Dungeon, to: Dungeon) -> void:
+	var below := to != null and not to.home
+	var was_below := from != null and not from.home
+	if below and not was_below:
+		_outside_view = Vector3(yaw, pitch, float(preset))
+		## Looking into the place from its way out, which is where everyone comes in.
+		var ahead := player.facing()
+		if to.exit_door() != null:
+			ahead = to.exit_door().global_basis.z
+		restore_view(Vector3(atan2(-ahead.x, -ahead.z), BEHIND_PITCH, float(Preset.BEHIND)))
+	elif was_below and not below and _outside_view.z >= 0.0:
+		restore_view(_outside_view)
+		_outside_view.z = -1.0
 
 
 # --- the room a dungeon's view keeps to -------------------------------------------------------
@@ -381,7 +403,9 @@ func _apply() -> void:
 		var query := PhysicsRayQueryParameters3D.create(_smoothed_focus, wanted)
 		## Terrain only. A monster walking behind the player is not an occluder, and yanking the
 		## camera in every time one does is worse than briefly seeing through it.
-		query.collision_mask = Combatant.LAYER_WORLD
+		## Down in a dungeon, the things stood about the room as well: it is close quarters,
+		## and a barrel between the camera and its player hides them altogether.
+		query.collision_mask = Combatant.LAYER_WORLD | (Combatant.LAYER_SCENERY if _dungeon != null else 0)
 		if player != null:
 			query.exclude = [player.get_rid()]
 		var hit := space.intersect_ray(query)

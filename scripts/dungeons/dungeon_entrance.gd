@@ -6,7 +6,7 @@ extends Node3D
 ## Each is built by its chunk, last, from the seed (Entrance_<dungeon id>), so it is the same node
 ## on every machine. Some are there to be walked into from the start -- the town well, the two
 ## temples' buildings, the cave in the heart of a forest grove, and the portal on the lake bed --
-## and three are secrets: a marked rock in the desert hides a stairwell (lift it), a great tree
+## and three are secrets: a marked rock across the mouth of a mine in the desert (lift it), a great tree
 ## in the fields has a door in its trunk (hit it), and a cracked wall in the plains gives way to a
 ## bomb. Revealing one is the host's call, sent to everyone and kept in a saved world.
 ##
@@ -16,7 +16,7 @@ extends Node3D
 
 ## CAVE is not one of the eight: a door in a cliff, to a small room (CaveRoom). See place_caves.
 ## HOUSE neither: the house in town, whose door leads to its inside (HouseRoom). See place_house.
-## STORE is the shop in town, the same building under a blue roof with a sign over the door,
+## STORE is the shop in town, a taller building under a blue roof with a sign over the door,
 ## whose inside is the shopkeeper's (ShopRoom).
 enum Kind { WELL, ROCK, TREE, WALL, BUILDING, GROVE, LAKE, CAVE, HOUSE, STORE }
 
@@ -54,9 +54,9 @@ const GREAT_TREE := ART + "kenney_fantasy-town-kit_2/Models/GLB format/tree-high
 const MOUND := ART + "kenney_fantasy-town-kit_2/Models/GLB format/rock-large.glb"
 const CRACKED_WALL := ART + "kenney_graveyard-kit_5/Models/GLB format/stone-wall-damaged.glb"
 const GROVE_TREE := ART + "kenney_survival-kit/Models/GLB format/tree-tall.glb"
+
 const CAVE_MOUTH := ART + "kenney_modular-cave-kit_1/Models/GLB format/gate-rock.glb"
 const SAND_ROCK := ART + "kenney_survival-kit/Models/GLB format/rock-sand-a.glb"
-const DOOR_GATE := ART + "kenney_modular-dungeon-kit_1/Models/GLB format/gate-door.glb"
 
 const STONE := Color(0.58, 0.56, 0.52)
 const DARK := Color(0.03, 0.03, 0.05)
@@ -65,27 +65,34 @@ const PORTAL_GLOW := Color(0.35, 0.95, 1.0)
 
 ## Footprint, in tiles from the centre, that each kind keeps clear around itself.
 const FOOTPRINT: Dictionary = {
-	Kind.WELL: 2, Kind.TREE: 3, Kind.WALL: 5, Kind.BUILDING: 5, Kind.GROVE: 7, Kind.HOUSE: 4,
+	Kind.WELL: 2, Kind.ROCK: 5, Kind.TREE: 3, Kind.WALL: 5, Kind.BUILDING: 5, Kind.GROVE: 7, Kind.HOUSE: 4,
 	Kind.STORE: 4,
 }
-## The house in town: how wide, how high to the eaves and how deep it stands, how much higher
-## its ridge is, and how far its roof overhangs. Three of the restaurant kit's walls across the
-## front and two down each side.
-const HOUSE_SIZE := Vector3(12.0, 4.0, 8.0)
-const HOUSE_RIDGE := 3.0
-const HOUSE_EAVES := 0.7
+## The buildings in town are the medieval pack's, which are made for a board game: this many
+## times bigger here, which makes their doors a door somebody can walk in at.
+const TOWN_SCALE := 7.0
+## Each building in town, measured on the model as it comes (so times TOWN_SCALE in the world):
+## which it is and in which colour, the box of it that is walls (`low` and `high` corners), and
+## where the foot of its door is, against the wall. A door up a flight of steps has `steps`,
+## how far out from the wall their foot is, and `landing`, how far out the top one reaches;
+## the steps are as wide as `step_half` either side of the door.
+const TOWN_BUILDINGS: Dictionary = {
+	Kind.HOUSE: {"model": "home_A", "color": "red", "low": Vector3(-0.33, 0, -0.47),
+			"high": Vector3(0.33, 0.93, 0.34), "door": Vector3(0, 0, 0.35)},
+	Kind.STORE: {"model": "home_B", "color": "blue", "low": Vector3(-0.44, 0, -0.54),
+			"high": Vector3(0.44, 1.28, 0.27), "door": Vector3(0.14, 0.21, 0.25),
+			"landing": 0.35, "steps": 0.6, "step_half": 0.14},
+}
+## The desert's mine, measured on the model like the buildings above: the box of it that is
+## rock, how wide and high the mouth in its front is, and how far back from the middle of its
+## ground it stands, in metres.
+const MINE_LOW := Vector3(-0.75, 0, -0.95)
+const MINE_HIGH := Vector3(0.75, 1.1, 0.42)
+const MINE_MOUTH := Vector2(0.27, 0.36)
+const MINE_BACK := 1.5
 ## How far the house keeps from the well and from any door in a cliff, in metres.
 const HOUSE_APART := 16.0
-const HOUSE_FRONT: Array[String] = ["wall_window_closed_curtains_red", "wall_doorway",
-		"wall_window_closed_curtains_red"]
-const HOUSE_BACK: Array[String] = ["wall", "wall_window_closed", "wall"]
-const HOUSE_SIDE: Array[String] = ["wall_window_closed", "wall"]
-const PLASTER := Color(0.86, 0.8, 0.68)
-const ROOF := Color(0.6, 0.25, 0.2)
-## The shop's front and roof, and how far it keeps from the house.
-const STORE_FRONT: Array[String] = ["wall_window_closed_curtains_green", "wall_doorway",
-		"wall_window_closed_curtains_green"]
-const STORE_ROOF := Color(0.22, 0.38, 0.55)
+## How far the shop keeps from the house.
 const STORE_APART := 20.0
 
 ## A door in a cliff: how many a chunk has at most, how far apart they keep (in tiles), how tall
@@ -139,7 +146,7 @@ var walk_above := 2.5
 var _chunk: Chunk
 ## Shown once revealed (the doorway in the trunk, the hole in the wall).
 var _secret_parts: Array[Node3D] = []
-## Gone once revealed (the cracked wall, the lid over the stairwell), with their colliders.
+## Gone once revealed (the cracked wall), with their colliders.
 var _cover_parts: Array[Node] = []
 ## The desert's marked rock: its index among the chunk's props, so the glove can lift it.
 var _rock_index: int = -1
@@ -157,17 +164,6 @@ static func place(chunk: Chunk, id: StringName) -> DungeonEntrance:
 	entrance._chunk = chunk
 	var rng := GameState.chunk_rng(chunk.index + 9000)
 	match entrance.kind:
-		Kind.ROCK:
-			var well := chunk.terrain.stairwell
-			if well.size == Vector2i.ZERO:
-				return null
-			chunk.add_child(entrance)
-			## At the stairwell's far wall, facing back up it (-z).
-			var tile := ChunkMesher.TILE_SIZE
-			entrance.position = Vector3((well.position.x + well.size.x * 0.5) * tile,
-					ChunkMesher.height_to_world(chunk.terrain.base_level - WorldGenerator.STAIRWELL_DEPTH),
-					(well.position.y + well.size.y) * tile)
-			entrance.rotation.y = PI
 		Kind.LAKE:
 			var half := WorldGenerator.CHUNK_TILES / 2
 			chunk.add_child(entrance)
@@ -416,7 +412,7 @@ func _build() -> void:
 		Kind.WELL:
 			_build_well()
 		Kind.ROCK:
-			_build_stairwell()
+			_build_mine()
 		Kind.TREE:
 			_build_tree()
 		Kind.WALL:
@@ -690,72 +686,59 @@ func _build_cave() -> void:
 	walk_local = Vector3(0, 0, -0.8)
 
 
-## The house in town: the restaurant kit's walls under a tiled roof, on a stone footing, with a
-## door standing open in the middle of its front. Walking in at the door is going in.
+## A building in town (TOWN_BUILDINGS): the medieval pack's model, stood up at TOWN_SCALE with
+## its front to the south. Walking in at its door is going in, up its steps if it has them.
 func _build_house() -> void:
-	var half := HOUSE_SIZE * 0.5
-	var footing := BoxMesh.new()
-	footing.size = Vector3(HOUSE_SIZE.x + 0.8, 0.5, HOUSE_SIZE.z + 0.8)
-	_part(footing, STONE.darkened(0.15), Vector3(0, -0.13, 0))
-	## Each wall's outside is its -z side: the kit's walls are plastered for a room on their +z.
-	var store := kind == Kind.STORE
-	var roof := STORE_ROOF if store else ROOF
-	var sides := [[STORE_FRONT if store else HOUSE_FRONT, Vector3(0, 0, half.z), PI], [HOUSE_BACK, Vector3(0, 0, -half.z), 0.0],
-			[HOUSE_SIDE, Vector3(half.x, 0, 0), PI * 0.5], [HOUSE_SIDE, Vector3(-half.x, 0, 0), -PI * 0.5]]
-	for side: Array in sides:
-		var models: Array[String] = side[0]
-		var basis := Basis(Vector3.UP, side[2])
-		for index in models.size():
-			var along := (index - (models.size() - 1) * 0.5) * 4.0
-			KayKit.put(self, KayKit.restaurant(models[index]), side[1] + basis.x * along, side[2])
-	for x in [-1.0, 1.0]:
-		for z in [-1.0, 1.0]:
-			KayKit.put(self, KayKit.restaurant("pillar_B"), Vector3(x * half.x, 0, z * half.z))
-	## The gable ends, and a roof of two slopes over them.
-	var gable := PrismMesh.new()
-	gable.size = Vector3(HOUSE_SIZE.x, HOUSE_RIDGE, HOUSE_SIZE.z + 0.3)
-	_part(gable, PLASTER, Vector3(0, HOUSE_SIZE.y + HOUSE_RIDGE * 0.5, 0))
-	var run := half.x + HOUSE_EAVES
-	var pitch := atan2(HOUSE_RIDGE, half.x)
-	var slope := BoxMesh.new()
-	slope.size = Vector3(run / cos(pitch) + 0.2, 0.3, HOUSE_SIZE.z + HOUSE_EAVES * 2.0)
-	for way in [-1.0, 1.0]:
-		var middle := run * 0.5
-		var tiles := _part(slope, roof, Vector3(way * middle,
-				HOUSE_SIZE.y + HOUSE_RIDGE - middle * tan(pitch) + 0.2, 0))
-		tiles.rotation.z = -way * pitch
-	var ridge := BoxMesh.new()
-	ridge.size = Vector3(0.6, 0.3, HOUSE_SIZE.z + HOUSE_EAVES * 2.0 + 0.2)
-	_part(ridge, roof.darkened(0.25), Vector3(0, HOUSE_SIZE.y + HOUSE_RIDGE + 0.3, 0))
-	var stack := BoxMesh.new()
-	stack.size = Vector3(1.1, 3.0, 1.1)
-	_part(stack, STONE, Vector3(half.x * 0.55, HOUSE_SIZE.y + HOUSE_RIDGE * 0.6, -half.z * 0.4))
-	## Dark behind the doorway, and the door swung back against the wall beside it.
-	var inside := BoxMesh.new()
-	inside.size = Vector3(1.9, 3.0, 0.1)
-	_part(inside, DARK, Vector3(0, 1.5, half.z - 0.3), true)
-	KayKit.put(self, KayKit.restaurant("door_A"), Vector3(0.8, 0, half.z + 0.1), -PI * 0.5 - 0.6)
-	if store:
-		## A board over the door, hung out from the wall, saying what it is.
+	var made: Dictionary = TOWN_BUILDINGS[kind]
+	var model := KayKit.put(self, KayKit.building(made["model"], made["color"]), Vector3.ZERO,
+			0.0, TOWN_SCALE)
+	if model != null:
+		model.name = "Building"
+	var low: Vector3 = made["low"] * TOWN_SCALE
+	var high: Vector3 = made["high"] * TOWN_SCALE
+	var door: Vector3 = made["door"] * TOWN_SCALE
+	var body := _solid(_box_shape(high - low), (low + high) * 0.5)
+	body.collision_layer = Combatant.LAYER_SCENERY
+	## How far out in front the way to the door reaches: the wall, or the foot of the steps.
+	var front := high.z
+	if made.has("steps"):
+		front = float(made["steps"]) * TOWN_SCALE
+		var top := float(made["landing"]) * TOWN_SCALE
+		var half := float(made["step_half"]) * TOWN_SCALE
+		## The landing at the door, and a slope down from it for the steps: gentler than the
+		## steps are drawn, since nobody climbs a slope as steep as they are.
+		var landing := _solid(_box_shape(Vector3(half * 2.0, door.y, top - high.z)),
+				Vector3(door.x, door.y * 0.5, (top + high.z) * 0.5))
+		landing.collision_layer = Combatant.LAYER_SCENERY
+		var slope := ConvexPolygonShape3D.new()
+		var corners := PackedVector3Array()
+		for side in [-half, half]:
+			corners.append(Vector3(side, 0, top))
+			corners.append(Vector3(side, door.y, top))
+			corners.append(Vector3(side, 0, front))
+		slope.points = corners
+		var steps := _solid(slope, Vector3(door.x, 0, 0))
+		steps.name = "Steps"
+		steps.collision_layer = Combatant.LAYER_SCENERY
+	if kind == Kind.STORE:
+		## A board over the door, hung on the wall, saying what it is.
+		var over := Vector3(door.x, door.y + 0.4 * TOWN_SCALE, door.z + 0.32)
 		var board := BoxMesh.new()
-		board.size = Vector3(3.0, 1.0, 0.14)
-		_part(board, WOOD, Vector3(0, 3.5, half.z + 0.3))
+		board.size = Vector3(1.9, 0.62, 0.12)
+		_part(board, WOOD, over)
 		var words := Label3D.new()
 		words.name = "Sign"
 		words.text = "SHOP"
-		words.font_size = 128
-		words.pixel_size = 0.0055
-		words.outline_size = 24
+		words.font_size = 96
+		words.pixel_size = 0.0048
+		words.outline_size = 20
 		words.modulate = Color(1.0, 0.9, 0.6)
-		words.position = Vector3(0, 3.5, half.z + 0.39)
+		words.position = over + Vector3(0, 0, 0.08)
 		add_child(words)
-	var body := _solid(_box_shape(Vector3(HOUSE_SIZE.x + 0.5, HOUSE_SIZE.y + HOUSE_RIDGE, HOUSE_SIZE.z + 0.5)),
-			Vector3(0, (HOUSE_SIZE.y + HOUSE_RIDGE) * 0.5, 0))
-	body.collision_layer = Combatant.LAYER_SCENERY
-	door_local = Vector3(0, 1.2, half.z + 0.5)
-	exit_local = Vector3(0, 0, half.z + 3.0)
-	walk_local = Vector3(0, 0, half.z + 0.35)
-	walk_radius = 0.8
+	door_local = Vector3(door.x, door.y + 1.2, door.z + 0.4)
+	exit_local = Vector3(door.x, 0, front + 2.6)
+	walk_local = Vector3(door.x, door.y, door.z + 0.3)
+	walk_radius = 0.65
 
 
 ## The outline of a cave's doorway, as seen from in front: up one side, over the arch and down
@@ -908,40 +891,37 @@ func _build_grove() -> void:
 	walk_radius = 0.8
 
 
-func _build_stairwell() -> void:
-	var tile := ChunkMesher.TILE_SIZE
-	var width := WorldGenerator.STAIRWELL_WIDTH * tile
-	var length := WorldGenerator.STAIRWELL_LENGTH * tile
-	var depth := ChunkMesher.height_to_world(WorldGenerator.STAIRWELL_DEPTH)
-	## The door, set into the wall at the bottom.
-	var gate := _model(DOOR_GATE, 0.6, Vector3(0, 0, -0.42))
-	gate.rotation.y = PI
+## The desert's mine: the medieval pack's, at the size the town's buildings are -- a heap of
+## rock with a timbered mouth and a cart track running out of it -- with a great marked rock
+## rolled across the mouth. It is a prop like any other, so the glove can lift it; under it the
+## way in is open.
+func _build_mine() -> void:
+	var back := Vector3(0, 0, MINE_BACK)
+	var mine := KayKit.put(self, KayKit.building("mine", "yellow"), back, 0.0, TOWN_SCALE)
+	if mine != null:
+		mine.name = "Mine"
+	var low := MINE_LOW * TOWN_SCALE + back
+	var high := MINE_HIGH * TOWN_SCALE + back
+	_solid(_box_shape(high - low), (low + high) * 0.5).collision_layer = Combatant.LAYER_SCENERY
+	var mouth := MINE_MOUTH * TOWN_SCALE
 	var dark := BoxMesh.new()
-	dark.size = Vector3(1.9, 2.3, 0.1)
-	_part(dark, DARK, Vector3(0, 1.15, 0.02), true)
-	## The lid: ground-coloured, flush with the sand, across the whole stairwell.
-	var lid_mesh := BoxMesh.new()
-	lid_mesh.size = Vector3(width + 0.2, 0.3, length + 0.2)
-	var sand := Season.ground_color(_chunk.biome.id, _chunk.biome.ground_color)
-	var lid_at := Vector3(0, depth - 0.15, length * 0.5)
-	_cover_parts.append(_part(lid_mesh, sand, lid_at))
-	_cover_parts.append(_solid(_box_shape(lid_mesh.size), lid_at))
-	## The marked rock on top: a prop like any other, so the glove can lift it.
+	dark.size = Vector3(mouth.x, mouth.y, 0.2)
+	_part(dark, DARK, Vector3(0, mouth.y * 0.5, high.z - 0.25), true)
 	var packed := load(SAND_ROCK) as PackedScene
 	if packed != null:
 		var rock := packed.instantiate() as Node3D
 		rock.name = "MarkedRock"
-		rock.scale = Vector3.ONE * 6.0
+		rock.scale = Vector3.ONE * 5.5
 		add_child(rock)
-		rock.position = Vector3(0, depth, length * 0.5)
-		var body := _solid(_cylinder_shape(1.4, 4.0), rock.position + Vector3(0, 2.0, 0))
+		rock.position = Vector3(0, 0, high.z + 1.3)
+		var body := _solid(_cylinder_shape(1.3, 4.0), rock.position + Vector3(0, 2.0, 0))
 		body.collision_layer = Combatant.LAYER_SCENERY
 		_rock_index = _chunk.add_liftable(rock, body, 3.0)
 		_chunk.prop_lifted.connect(_on_prop_lifted)
-	door_local = Vector3(0, 1.0, 0.6)
-	exit_local = Vector3(0, 0, 2.6)
-	walk_local = Vector3(0, 0, 0.3)
-	walk_radius = 0.75
+	door_local = Vector3(0, 1.2, high.z + 0.7)
+	exit_local = Vector3(0, 0, high.z + 3.6)
+	walk_local = Vector3(0, 0, high.z + 0.3)
+	walk_radius = 0.8
 
 
 func _build_portal() -> void:
@@ -1098,7 +1078,7 @@ func _crumble() -> void:
 	GameSfx.play_at(&"rock_shatter", global_position + door_local)
 
 
-## The marked rock has been lifted (on every peer, as part of the lift): the stairwell opens.
+## The marked rock has been lifted (on every peer, as part of the lift): the mine is open.
 func _on_prop_lifted(index: int) -> void:
 	if index != _rock_index or revealed:
 		return

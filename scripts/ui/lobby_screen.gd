@@ -9,9 +9,13 @@ extends Control
 ## slots in the order people press, and the resulting device list is what PlayerBindings turns
 ## into each player's controls.
 ##
-## The seat step is also the character select. Each seat's card shows its hero in 3D, passing
-## the time (HeroPreview). Up and down -- D-pad, left stick, or W / S and the arrows -- step
-## through the heroes; Confirm again locks the pick in, and Cancel takes it back. Two players
+## The seat step is also the character select. Whoever opened it is seated already, a hero on
+## their card (the pad or the keyboard that pressed the buttons to get here; a finger or the
+## mouse counts as the keyboard); anyone else joins with Confirm. Each seat's card shows its
+## hero in 3D, passing the time (HeroPreview). Up and down -- D-pad, left stick, or W / S and
+## the arrows -- step through the heroes; Confirm locks the pick in, Cancel takes it back, and
+## Confirm once more, with everyone ready, begins. Every card also has its own buttons (the two
+## arrows, and Join / Ready / Change), for a finger or the mouse. Two players
 ## may pick the same hero online, but not in a local or hosted world, where each hero is one
 ## saved character. Once every seated player is ready, Start (or Enter) begins.
 ##
@@ -66,6 +70,12 @@ var _locked: Array[bool] = []
 ## Joypads whose left stick has stepped and not yet come back towards centre.
 var _stick_held: Dictionary = {}
 var _seats_opened_msec: int = 0
+## Whatever last pressed something on these pages: a pad's id, or the keyboard (and with it the
+## mouse and the touch screen). That is who is seated when the seat step opens.
+var _last_device: int = PlayerBindings.KEYBOARD
+## True while the seat given out by default has not been used: the first other device to join
+## then takes it over rather than sitting down beside a player who is not there.
+var _default_fresh: bool = false
 ## Pad presses this screen took, as "device:button", so their releases are taken too rather
 ## than reaching the pad cursor as a release with no press.
 var _taken_presses: Dictionary = {}
@@ -235,7 +245,7 @@ func _build_seats_page() -> Control:
 		column.add_theme_constant_override("separation", 6)
 		card.add_child(column)
 		var seat := _label(column, "Player %d" % (slot + 1), FontSizes.BODY, UiTheme.TEXT_MUTED)
-		var up := _label(column, "▲", FontSizes.BODY, UiTheme.TEXT_MUTED)
+		var up := _card_button(column, "▲", _on_card_step.bind(slot, -1))
 		## The preview keeps its space while the seat is empty, so the cards do not jump about
 		## as people join.
 		var stage := Control.new()
@@ -244,7 +254,7 @@ func _build_seats_page() -> Control:
 		column.add_child(stage)
 		var preview := HeroPreview.new()
 		stage.add_child(preview)
-		var down := _label(column, "▼", FontSizes.BODY, UiTheme.TEXT_MUTED)
+		var down := _card_button(column, "▼", _on_card_step.bind(slot, 1))
 		var hero := _label(column, "", FontSizes.HEADING_SMALL, Color.WHITE)
 		var blurb := _label(column, "", FontSizes.BODY, UiTheme.TEXT_MUTED)
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -256,10 +266,12 @@ func _build_seats_page() -> Control:
 		saved.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		saved.custom_minimum_size = Vector2(CARD_SIZE.x - 30.0, 0.0)
 		var status := _label(column, "", FontSizes.BODY, Color.WHITE)
+		## Join, Ready or Change, whichever this card can do, for a finger or the mouse.
+		var act := _card_button(column, "", _on_card_act.bind(slot))
 		var device := _label(column, "", FontSizes.BODY, Color.WHITE)
 		_seat_cards.append({"card": card, "seat": seat, "up": up, "down": down,
 				"preview": preview, "hero": hero, "blurb": blurb, "saved": saved,
-				"status": status, "device": device})
+				"status": status, "act": act, "device": device})
 
 	## No keyboard focus on these: Space means "join" here and would press a focused button by
 	## accident. The pad's hand and the mouse click them; the keyboard uses Enter and Escape.
@@ -313,6 +325,35 @@ func _button(parent: Control, text: String, action: Callable) -> PanelButton:
 	return button
 
 
+## A button on a seat's card. No keyboard focus, like Back and Start: Space means "ready" here.
+func _card_button(parent: Control, text: String, action: Callable) -> PanelButton:
+	var button := _button(parent, text, action)
+	button.custom_minimum_size = Vector2(200, 46)
+	button.button_focus_mode = Control.FOCUS_NONE
+	FontSizes.apply(button, FontSizes.BODY)
+	return button
+
+
+## Shown and usable, or kept in place unseen so the card does not jump about.
+func _offer(button: PanelButton, offered: bool) -> void:
+	button.disabled = not offered
+	button.modulate.a = 1.0 if offered else 0.0
+
+
+func _on_card_step(slot: int, steps: int) -> void:
+	if slot < _seats.size():
+		step_hero(_seats[slot], steps)
+
+
+## A card's own button: an empty card seats whoever is on the keyboard, mouse or touch screen;
+## a taken one locks its pick in, or takes it back.
+func _on_card_act(slot: int) -> void:
+	if slot < _seats.size():
+		set_ready(_seats[slot], not _locked[slot])
+	elif not _seats.has(PlayerBindings.KEYBOARD):
+		claim_seat(PlayerBindings.KEYBOARD)
+
+
 func _small_button(parent: Control, text: String, action: Callable) -> PanelButton:
 	var button := _button(parent, text, action)
 	button.custom_minimum_size = Vector2(220, 56)
@@ -336,6 +377,9 @@ func show_step(step: Step) -> void:
 		_locked.clear()
 		_stick_held.clear()
 		_seats_opened_msec = Time.get_ticks_msec()
+		## Whoever got here is playing: seated, a hero picked, one press from ready.
+		claim_seat(_last_device)
+		_default_fresh = true
 		_refresh_seats()
 		var owner_of_focus := get_viewport().gui_get_focus_owner()
 		if owner_of_focus != null:
@@ -391,11 +435,18 @@ func _on_keypad(key: String) -> void:
 ## _input rather than _unhandled_input: scene nodes are offered events before the pad cursor
 ## autoload, which would otherwise turn every pad's Confirm into the same anonymous click.
 func _input(event: InputEvent) -> void:
-	if _step != Step.SEATS or not is_visible_in_tree():
+	if not is_visible_in_tree():
 		return
 	var button := event as InputEventJoypadButton
 	var motion := event as InputEventJoypadMotion
 	var key := event as InputEventKey
+	## Not the mouse: the pad cursor clicks with a pretend one.
+	if button != null and button.pressed:
+		_last_device = button.device
+	elif (key != null and key.pressed) or event is InputEventScreenTouch:
+		_last_device = PlayerBindings.KEYBOARD
+	if _step != Step.SEATS:
+		return
 	if button != null:
 		_on_seat_button(button)
 	elif motion != null:
@@ -421,7 +472,7 @@ func _on_seat_button(button: InputEventJoypadButton) -> void:
 	var taken := true
 	if button.button_index == PadCursor.confirm_button():
 		if joined:
-			set_ready(device, true)
+			_confirm(device)
 		else:
 			claim_seat(device)
 	elif button.button_index == PadCursor.cancel_button():
@@ -463,7 +514,7 @@ func _on_seat_key(key: InputEventKey) -> void:
 	match key.physical_keycode:
 		KEY_SPACE:
 			if joined:
-				set_ready(device, true)
+				_confirm(device)
 			else:
 				claim_seat(device)
 		KEY_ESCAPE:
@@ -484,6 +535,15 @@ func _on_seat_key(key: InputEventKey) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## Confirm from a seated player: locks their pick in; from one already locked in, with everyone
+## else ready too, begins.
+func _confirm(device: int) -> void:
+	if is_ready(device) and all_ready():
+		_confirm_seats()
+	else:
+		set_ready(device, true)
+
+
 ## Cancel, one layer at a time: a locked-in pick is unlocked, then the seat is given up, then
 ## (with nobody seated) the step itself is left.
 func _back_out(device: int) -> void:
@@ -497,6 +557,13 @@ func _back_out(device: int) -> void:
 
 
 func claim_seat(device: int) -> void:
+	if _default_fresh:
+		## The seat given out by default: its own device confirms it, any other takes it over.
+		_default_fresh = false
+		if not _seats.is_empty() and not _seats.has(device):
+			_seats[0] = device
+			_refresh_seats()
+			return
 	if _seats.has(device) or _seats.size() >= PlayerRegistry.MAX_LOCAL_SLOTS:
 		return
 	_seats.append(device)
@@ -514,6 +581,7 @@ func release_seat(device: int) -> void:
 	var seat := _seats.find(device)
 	if seat < 0:
 		return
+	_default_fresh = false
 	_seats.remove_at(seat)
 	_heroes.remove_at(seat)
 	_locked.remove_at(seat)
@@ -525,6 +593,7 @@ func step_hero(device: int, steps: int) -> void:
 	var seat := _seats.find(device)
 	if seat < 0 or _locked[seat]:
 		return
+	_default_fresh = false
 	_heroes[seat] = _next_free(_heroes[seat], steps, seat)
 	_refresh_seats()
 
@@ -555,6 +624,7 @@ func set_ready(device: int, locked: bool) -> void:
 	var seat := _seats.find(device)
 	if seat < 0 or _locked[seat] == locked:
 		return
+	_default_fresh = false
 	_locked[seat] = locked
 	if locked:
 		(_seat_cards[seat]["preview"] as HeroPreview).cheer()
@@ -596,8 +666,8 @@ func _refresh_seats() -> void:
 			hero.add_theme_color_override("font_color", archetype.color)
 			(card["blurb"] as Label).text = archetype.blurb
 			(card["saved"] as Label).text = _saved_line(archetype.id)
-			device.text = PlayerBindings.device_label(_seats[slot])
-			status.text = "Ready!" if locked else "Choose, then A / Space"
+			device.text = _device_name(_seats[slot])
+			status.text = "Ready!" if locked else _choose_prompt(_seats[slot])
 			status.add_theme_color_override("font_color",
 					Color(0.6, 1.0, 0.55) if locked else Color.WHITE)
 		else:
@@ -605,22 +675,48 @@ func _refresh_seats() -> void:
 			(card["blurb"] as Label).text = ""
 			(card["saved"] as Label).text = ""
 			device.text = ""
-			status.text = "Press A or Space to join"
+			status.text = "Press A to join" if _seats.has(PlayerBindings.KEYBOARD) \
+					else "Tap Join, or press A" if Platform.is_touch_device() \
+					else "Press A or Space to join"
 			status.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 		## The arrows say the pick can still change; once it is locked they go.
-		(card["up"] as Label).modulate.a = 1.0 if taken and not locked else 0.0
-		(card["down"] as Label).modulate.a = 1.0 if taken and not locked else 0.0
+		_offer(card["up"] as PanelButton, taken and not locked)
+		_offer(card["down"] as PanelButton, taken and not locked)
+		## The next empty card can be joined from the keyboard, mouse or touch screen, unless
+		## that player is seated already.
+		var act := card["act"] as PanelButton
+		var joinable := slot == _seats.size() and not _seats.has(PlayerBindings.KEYBOARD)
+		act.text = ("Change" if locked else "Ready") if taken else "Join"
+		_offer(act, taken or joinable)
 		var colour: Color = archetype.color if archetype != null else UiTheme.TEXT_DISABLED
 		(card["card"] as PanelContainer).add_theme_stylebox_override("panel",
 				UiTheme.slot_style(colour if locked else colour.darkened(0.45) if taken \
 						else UiTheme.TEXT_DISABLED))
 	_seat_start.disabled = not all_ready()
-	if _seats.is_empty():
+	if Platform.is_touch_device() and _seats == ([PlayerBindings.KEYBOARD] as Array[int]):
+		_seat_hint.text = "Tap Start to begin" if all_ready() \
+				else "Tap the arrows to choose a hero, then Ready"
+	elif _seats.is_empty():
 		_seat_hint.text = "Press A on a gamepad or Space on the keyboard to join"
 	elif all_ready():
-		_seat_hint.text = "Everyone is ready  ·  Start / Enter to begin   ·   B / Esc to change your mind"
+		_seat_hint.text = "Everyone is ready  ·  A / Start / Enter to begin   ·   B / Esc to change your mind"
 	else:
 		_seat_hint.text = "Up / Down: choose a hero   ·   A / Space: ready   ·   B / Esc: back"
+
+
+## What a seat is played on. A touch screen has no keyboard to name.
+func _device_name(device: int) -> String:
+	if device == PlayerBindings.KEYBOARD and Platform.is_touch_device():
+		return "Touch screen"
+	return PlayerBindings.device_label(device)
+
+
+## What an undecided seat is told, in terms of what it is holding. Confirm is the button printed
+## A on either kind of pad.
+func _choose_prompt(device: int) -> String:
+	if device != PlayerBindings.KEYBOARD:
+		return "Choose, then A"
+	return "Choose, then Ready" if Platform.is_touch_device() else "Choose, then Space"
 
 
 ## What the chosen world remembers of `hero`, for their card: "New hero" or their kit.
