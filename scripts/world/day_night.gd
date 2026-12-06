@@ -197,9 +197,12 @@ func _directional(light_name: String, color: Color) -> DirectionalLight3D:
 	## distant shadows are worth at this art scale.
 	light.directional_shadow_max_distance = 70.0
 	## Two cascades: the near one, where the players are, gets half the shadow map to itself,
-	## so shadows under feet and trees are crisp instead of blocky.
+	## so shadows under feet and trees are crisp instead of blocky. It has to reach the ground
+	## the overhead camera looks at, which starts 19 m away (PlayerCamera.OVERHEAD_DISTANCE) and
+	## runs to about 30 m at the top of the screen: at a quarter of the distance (17.5 m) it
+	## held nothing but the air above the hero, and every shadow fell in the coarse far one.
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	light.directional_shadow_split_1 = 0.25
+	light.directional_shadow_split_1 = 0.45
 	light.directional_shadow_blend_splits = true
 	## Pushed off the surfaces casting them. At the defaults the trees' cones shadowed
 	## themselves in fine stripes ("acne") across their lit sides.

@@ -29,6 +29,7 @@ signal match_ready(world_seed: int)
 var world: GameWorld
 var split_screen: SplitScreen
 var lobby: LobbyScreen
+var _comic := true
 var outcome: OutcomeScreen
 ## The overhead map, toggled with M during a match.
 var map_screen: MapScreen
@@ -55,7 +56,8 @@ var _menu_toggled_frame: int = -1
 func _ready() -> void:
 	## Projectiles and fire patches are parented here (GameWorld.effects_root).
 	add_to_group(GameWorld.EFFECTS_GROUP)
-	PlayerInput.enabled = true
+	## The title screen's demo carries on behind the lobby, and its hero is nobody's to move.
+	PlayerInput.enabled = not TitleDemo.live()
 	PlayerBindings.reapply()
 	## Rendered now rather than on first use, so the first sword swing does not hitch.
 	var sfx_began := Time.get_ticks_usec()
@@ -82,7 +84,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	PlayerInput.enabled = true
+	PlayerInput.enabled = not TitleDemo.live()
 
 
 ## `--playtest`, `--host`, `--join=ADDR`, `--slots=N` and `--seed=N` exist so a match can be
@@ -125,7 +127,9 @@ func _handle_command_line() -> void:
 	if args.has("snow"):
 		Weather.pinned = clampf(float(args["snow"]), 0.0, 1.0)
 	## `--no-comic` draws everything without the comic cel shading.
-	if not args.has("no-comic"):
+	_comic = not args.has("no-comic")
+	## The demo behind the lobby has the look going already: it is taken over as a match starts.
+	if _comic and not TitleDemo.live():
 		ComicLook.start(self)
 	## `--time=0.75` starts every match at that time of day (0 sunrise, 0.25 noon, 0.5 sunset, 0.75
 	## midnight); `--freeze-time` keeps it there.
@@ -464,6 +468,7 @@ func _goto(destination: String) -> void:
 ## players' controls before anything that reads input exists.
 func _on_lobby_start(mode: String, address: String, devices: Array, heroes: Array,
 		world_id: int) -> void:
+	_end_demo()
 	PlayerBindings.apply(devices)
 	var picked: Array[StringName] = []
 	for hero: StringName in heroes:
@@ -498,7 +503,16 @@ func _spare_seed() -> int:
 	return parked
 
 
+## The title screen's demo has been playing behind the lobby: it stops here, before the session
+## that replaces its own is set up. Its world is kept, in case the match is in the same one.
+func _end_demo() -> void:
+	if TitleDemo.live() and _comic:
+		ComicLook.start(self)
+	TitleDemo.finish()
+
+
 func _start_session(mode: String, address: String, slots: int, world_seed: int = 0) -> void:
+	_end_demo()
 	match mode:
 		"offline":
 			NetworkManager.start_offline(slots)
@@ -700,6 +714,10 @@ func _on_join_failed(reason: String) -> void:
 
 func _quit_to_main_menu() -> void:
 	if SceneManager.is_transitioning():
+		return
+	## Backing out of the lobby with the demo still playing behind it: it stays as it is.
+	if TitleDemo.live():
+		SceneManager.change_scene(ProjectConfig.MAIN_MENU_SCENE)
 		return
 	if world != null:
 		world.save_progress()

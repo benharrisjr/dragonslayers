@@ -58,16 +58,18 @@ static func temperature_curve(t: float) -> ImageTexture:
 
 
 ## Glow round whatever is brighter than anything the sun lights: flames, sparks, spells, gems.
-## Lit ground and snow stay under the threshold, so daylight does not bloom. Off on slow machines.
-const GLOW_THRESHOLD := 1.35
+## Lit ground and snow stay under the threshold, so daylight does not bloom. Kept faint: at
+## 0.7 intensity over a 1.35 threshold the dragon's breath washed out half the screen. Off on
+## slow machines.
+const GLOW_THRESHOLD := 1.6
 static var glow := true
 
 
 static func add_glow(environment: Environment) -> void:
 	environment.glow_enabled = glow and not GraphicsQuality.is_low()
 	environment.glow_hdr_threshold = GLOW_THRESHOLD
-	environment.glow_hdr_scale = 1.5
-	environment.glow_intensity = 0.7
+	environment.glow_hdr_scale = 1.0
+	environment.glow_intensity = 0.4
 	environment.glow_strength = 1.0
 	environment.glow_bloom = 0.0
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN

@@ -22,6 +22,16 @@ var _converted := {}
 
 static func start(main: Node) -> void:
 	enabled = true
+	## Already at work under something else (the title screen's demo, as a match starts): it
+	## moves over rather than a second one starting beside it.
+	if is_instance_valid(_current) and not _current.is_queued_for_deletion():
+		var comic := _current
+		_current = null
+		comic.get_parent().remove_child(comic)
+		main.add_child(comic)
+		_current = comic
+		enabled = true
+		return
 	_current = ComicLook.new()
 	_current.name = "ComicLook"
 	main.add_child(_current)

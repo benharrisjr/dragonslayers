@@ -9,6 +9,10 @@ extends Control
 ## whatever comes near (DemoPilot). Nothing of it reaches a save: there is no saved world, and the
 ## game's own sounds are kept quiet under the menu. Everything it changed is put back when the menu
 ## goes, before the game scene starts its own match.
+##
+## It is not part of the menu's scene but sits behind whichever scene is up, so it carries on
+## behind the lobby and the character select too, and is still there if they are backed out of.
+## It ends when a match is started (finish).
 
 ## Seconds the demo takes to fade in over the menu's backdrop once its world is built.
 const FADE_IN := 1.5
@@ -27,13 +31,48 @@ var pilot: DemoPilot
 var _saved_heroes: Array[StringName] = []
 var _own_comic: ComicLook
 var _started := false
+## How far it has faded in, 0 to 1. The screens over it take their own backdrops away by as much.
+var revealed := 0.0
+
+static var _live: TitleDemo
+
+
+## Starts the demo behind the scenes, unless it is already going.
+static func show_behind() -> void:
+	if is_instance_valid(_live):
+		return
+	_live = TitleDemo.new()
+	var root := SceneManager.get_scene_root()
+	root.add_child.call_deferred(_live)
+	root.move_child.call_deferred(_live, 0)
+
+
+## Whether a demo is playing (or building its world to).
+static func live() -> bool:
+	return is_instance_valid(_live) and _live._started
+
+
+## How far the demo has faded in, 0 to 1: 0 with none.
+static func shown() -> float:
+	return _live.revealed if live() else 0.0
+
+
+## A match is starting: the demo ends, everything it changed is put back, and its world is kept
+## for the match in case it is the one picked (GameWorld.park).
+static func finish() -> void:
+	if not is_instance_valid(_live):
+		return
+	var demo := _live
+	_live = null
+	demo.park()
+	demo._stop()
+	demo.queue_free()
 
 
 func _ready() -> void:
 	name = "TitleDemo"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	modulate.a = 0.0
 	## Built once the menu has been drawn: building a world takes a moment, and the menu should be
 	## up while it does.
 	_start.call_deferred()
@@ -127,7 +166,7 @@ func _start() -> void:
 
 	var pid: int = PlayerRegistry.local_pids()[0]
 	pilot = DemoPilot.new(world, PlayerRegistry.body_of(pid) as PlayerCharacter)
-	create_tween().tween_property(self, "modulate:a", 1.0, FADE_IN)
+	create_tween().tween_property(self, "revealed", 1.0, FADE_IN)
 	_capture_if_asked()
 
 
@@ -145,6 +184,40 @@ func _capture_if_asked() -> void:
 				print("title capture: %s, %s at %s, %d swings" % [path, pilot.player.archetype.id,
 						pilot.player.global_position, pilot.swings])
 			get_tree().quit()
+		## `--capture-title-lobby=PATH`: on from the menu to the lobby, to the character select,
+		## back to the menu, then into a match, with a screenshot at each.
+		if argument.begins_with("--capture-title-lobby="):
+			var base := argument.get_slice("=", 1)
+			var tree := get_tree()
+			var shoot := func(tag: String) -> void:
+				get_viewport().get_texture().get_image().save_png(base.replace(".png", "_%s.png" % tag))
+				print("title capture: %s, live %s, hero at %s, input %s" % [tag, TitleDemo.live(),
+						pilot.player.global_position if pilot != null else Vector3.ZERO,
+						PlayerInput.enabled])
+			await tree.create_timer(6.0).timeout
+			shoot.call("1_menu")
+			SceneManager.change_scene(ProjectConfig.GAME_SCENE)
+			await tree.create_timer(3.0).timeout
+			shoot.call("2_lobby")
+			var main := SceneManager.get_scene_root().get_child(-1)
+			main.lobby.show_step(LobbyScreen.Step.SEATS)
+			await tree.create_timer(4.0).timeout
+			shoot.call("3_seats")
+			main._quit_to_main_menu()
+			await tree.create_timer(3.0).timeout
+			shoot.call("4_menu_again")
+			SceneManager.change_scene(ProjectConfig.GAME_SCENE)
+			await tree.create_timer(2.0).timeout
+			main = SceneManager.get_scene_root().get_child(-1)
+			main.lobby.start_requested.emit("offline", "", [[PlayerBindings.KEYBOARD]], [&"knight"],
+					LobbyScreen.NO_WORLD)
+			## The demo is freed by that, and this with it: the last shot is the tree's to take.
+			tree.create_timer(25.0).timeout.connect(func() -> void:
+				tree.root.get_texture().get_image().save_png(base.replace(".png", "_5_match.png"))
+				print("title capture: match, live %s, comic %s, input %s, players %d" % [
+						TitleDemo.live(), ComicLook.enabled, PlayerInput.enabled,
+						PlayerRegistry.local_pids().size()])
+				tree.quit())
 
 
 func _physics_process(delta: float) -> void:
@@ -152,12 +225,13 @@ func _physics_process(delta: float) -> void:
 		pilot.think(delta)
 
 
-## The menu is being left for the game: the world is kept for the match (GameWorld.park) rather
-## than freed with the menu. Its hero and the view of it go now.
+## The world is kept for the match (GameWorld.park) rather than freed with the demo. Its hero and
+## the view of it go now.
 func park() -> void:
 	if not _started or world == null:
 		return
 	pilot = null
+	revealed = 0.0
 	if split_screen != null:
 		split_screen.queue_free()
 		split_screen = null
@@ -166,9 +240,16 @@ func park() -> void:
 
 
 func _exit_tree() -> void:
+	_stop()
+
+
+## Puts back everything the demo changed. Once only.
+func _stop() -> void:
 	if not _started:
 		return
 	_started = false
+	revealed = 0.0
+	remove_from_group(GameWorld.EFFECTS_GROUP)
 	pilot = null
 	if world != null:
 		world.teardown()
@@ -177,8 +258,10 @@ func _exit_tree() -> void:
 	GameState.phase = GameState.Phase.LOBBY
 	PlayerInput.enabled = true
 	GameSfx.quiet = false
-	if _own_comic != null:
+	## Unless the game scene has taken the look over for its match (ComicLook.start).
+	if is_instance_valid(_own_comic) and _own_comic.get_parent() == self:
 		_own_comic.queue_free()
+	_own_comic = null
 
 
 ## Plays the demo's hero: follows the paths laid over the world from one to the next, and turns to

@@ -25,6 +25,7 @@ const SLOT_ROW_PADDING := 16.0
 const CURRENT_SLOT_ICON := preload("res://art/icons/individual_32x32/icon016.png")
 
 var _play_button: PanelButton = null
+var _background: CanvasItem = null
 ## Lazily built windows, by name. Each is hidden (not freed) when closed.
 var _panels: Dictionary = {}
 ## Code-built overlays (save slots, confirms) that aren't ModalPanels; tracked
@@ -36,9 +37,12 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_to_group(PadNav.SCOPE_GROUP)  # D-pad hand navigation (PadNav)
 	if background_scene:
-		add_child(background_scene.instantiate())
-	## A hero playing by themselves behind the menu, over the backdrop once their world is built.
-	add_child(TitleDemo.new())
+		_background = background_scene.instantiate() as CanvasItem
+		add_child(_background)
+	## A hero playing by themselves behind the menu, in place of the backdrop once their world is
+	## built. Behind the lobby too, so it may already be going.
+	TitleDemo.show_behind()
+	_show_demo()
 	_build_title()
 	_build_buttons()
 	_add_version_button()
@@ -53,6 +57,17 @@ func _ready() -> void:
 	# so every button is in the tree first.
 	SelectionReticle.call_deferred("focus_first", _play_button)
 	_after_intro.call_deferred()
+
+
+func _process(_delta: float) -> void:
+	_show_demo()
+
+
+## The backdrop gives way to the demo behind it as that fades in.
+func _show_demo() -> void:
+	if _background != null:
+		_background.modulate.a = 1.0 - TitleDemo.shown()
+		_background.visible = _background.modulate.a > 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -205,10 +220,7 @@ func _maybe_show_patch_notes() -> void:
 func _on_play() -> void:
 	if SceneManager.is_transitioning():
 		return
-	## The world behind the menu is kept: the match starts in it if it is the one picked.
-	var demo := get_node_or_null("TitleDemo") as TitleDemo
-	if demo != null:
-		demo.park()
+	## The demo behind the menu carries on behind the lobby, until a match starts.
 	SceneManager.change_scene(ProjectConfig.GAME_SCENE)
 
 

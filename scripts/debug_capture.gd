@@ -125,6 +125,8 @@ var _thrown: bool = false
 var touch: bool = false
 var _touch_step: int = 0
 var _touch_from := Vector3.ZERO
+var _touch_yaw := 0.0
+var _touch_chest: TreasureChest
 var _geared: bool = false
 var _rock_step: int = 0
 
@@ -732,13 +734,15 @@ func _line_up_armored() -> void:
 		hero.reset_physics_interpolation()
 
 
-func _finger(index: int, at: Vector2, pressed: bool, drag: bool = false) -> void:
+func _finger(index: int, at: Vector2, pressed: bool, drag: bool = false,
+		relative: Vector2 = Vector2.ZERO) -> void:
 	## `at` is on the canvas; events arrive in window pixels.
 	var where := get_viewport().get_final_transform() * at
 	if drag:
 		var moved := InputEventScreenDrag.new()
 		moved.index = index
 		moved.position = where
+		moved.relative = relative
 		Input.parse_input_event(moved)
 		return
 	var event := InputEventScreenTouch.new()
@@ -759,29 +763,61 @@ func _drive_touch() -> void:
 		return
 	var pane := split.panes[0]
 	var stick := pane.position + Vector2(220, pane.size.y - 200)
-	var steps: Array[float] = [3.0, 2.9, 1.6, 1.5, 1.3, 1.0, 0.9]
+	var steps: Array[float] = [3.6, 3.5, 3.4, 3.0, 2.9, 1.6, 1.5, 1.3, 1.0, 0.9, 0.8, 0.5, 0.15, 0.05]
+	var open := pane.position + pane.size * Vector2(0.6, 0.35)
+	var camera := split.cameras[0] as PlayerCamera
 	if _touch_step >= steps.size() or _elapsed < delay - steps[_touch_step]:
 		return
 	match _touch_step:
 		0:
+			_touch_yaw = camera.yaw
+			_finger(2, open, true)
+		1:
+			_finger(2, open + Vector2(300, 40), false, true, Vector2(300, 40))
+		2:
+			_finger(2, Vector2.ZERO, false)
+			print("touch: camera turned %.1f degrees by a drag" % rad_to_deg(camera.yaw - _touch_yaw))
+		3:
 			_touch_from = hero.global_position
 			_finger(0, stick, true)
-		1:
+		4:
 			_finger(0, stick + Vector2(120, -60), false, true)
-		2:
+		5:
 			print("touch: stick %s, walked %.2f m" % [hud.touch.stick_vector(),
 					hero.global_position.distance_to(_touch_from)])
 			_finger(1, pane.position + hud.slot_rect(0).get_center() * SplitScreen.HUD_SCALE, true)
-		3:
+		6:
 			print("touch: sword button held %s" % Input.is_action_pressed("p%d_item_1" % hero.slot()))
 			_finger(1, Vector2.ZERO, false)
-		4:
+		7:
 			print("touch: sword button held %s" % Input.is_action_pressed("p%d_item_1" % hero.slot()))
 			_finger(1, pane.position + hud.touch.button_rect(1).get_center() * SplitScreen.HUD_SCALE, true)
-		5:
+		8:
 			_finger(1, Vector2.ZERO, false)
-		6:
+		9:
 			print("touch: gear panel open %s" % hero.inventory_open)
+			print("touch: interact button with nothing near: %s" % hud.touch.act_rect().has_area())
+		10:
+			## The gear panel away again, and the hero beside the nearest shut chest.
+			hero.set_inventory_open(false)
+			_finger(0, Vector2.ZERO, false)
+			var nearest := INF
+			for node in get_tree().get_nodes_in_group("chests"):
+				var chest := node as TreasureChest
+				var gap := chest.global_position.distance_to(hero.global_position)
+				if not chest.is_open and not chest.concealed and gap < nearest:
+					nearest = gap
+					_touch_chest = chest
+			hero.global_position = _touch_chest.global_position + Vector3(1.6, 0.5, 1.6)
+			hero.reset_physics_interpolation()
+		11:
+			print("touch: interact button by a chest: %s, reads %s" % [
+					hud.touch.act_rect().has_area(), hero.interaction().get("label", "")])
+			_finger(1, pane.position + hud.touch.act_rect().get_center() * SplitScreen.HUD_SCALE, true)
+		12:
+			_finger(1, Vector2.ZERO, false)
+		13:
+			print("touch: chest open %s" % _touch_chest.is_open)
 	_touch_step += 1
 
 

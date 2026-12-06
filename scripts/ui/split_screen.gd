@@ -38,6 +38,11 @@ var _pointer_panes: Dictionary = {}
 ## the touch controls -- in which case the pretend mouse is thrown away, or it would click
 ## through them onto whatever monster is behind.
 var _mouse_finger: int = -1
+## Fingers that came down on nothing, by index, and the pane each is in: dragged, they turn that
+## pane's camera, as the right mouse button does. A drag turns this many times what the same
+## mouse movement would: a thumb has the width of the screen to cross, not a desk.
+const FINGER_LOOK := 0.45
+var _look_fingers: Dictionary = {}
 var _drop_pretend_mouse: bool = false
 var _join_hint: Label
 var _hint_check: float = 0.0
@@ -247,13 +252,23 @@ func _touch(event: InputEvent) -> bool:
 		var at: Vector2 = (make_input_local(touched) as InputEventScreenTouch).position
 		if touched.pressed:
 			var taken := _pointer_down(touched.index, at, true)
+			## On nothing: still a tap on whatever is there (the pretend mouse picks a target),
+			## and the start of a drag that turns the camera.
+			if not taken and PlayerInput.enabled and _pane_at(at) >= 0:
+				_look_fingers[touched.index] = _pane_at(at)
 			if _mouse_finger < 0:
 				_mouse_finger = touched.index
 				_drop_pretend_mouse = taken
 			return taken
 		if _mouse_finger == touched.index:
 			_mouse_finger = -1
+		_look_fingers.erase(touched.index)
 		return _pointer_up(touched.index)
+	if dragged != null and _look_fingers.has(dragged.index):
+		var looking: int = _look_fingers[dragged.index]
+		if PlayerInput.enabled and looking < cameras.size():
+			cameras[looking].apply_mouse_look(dragged.relative * FINGER_LOOK)
+		return true
 	if dragged != null:
 		return _pointer_moved(dragged.index, (make_input_local(dragged) as InputEventScreenDrag).position)
 	if click != null and click.button_index == MOUSE_BUTTON_LEFT:
@@ -336,6 +351,7 @@ func _clear() -> void:
 	for child in get_children():
 		child.queue_free()
 	_pointer_panes.clear()
+	_look_fingers.clear()
 	panes.clear()
 	cameras.clear()
 	huds.clear()

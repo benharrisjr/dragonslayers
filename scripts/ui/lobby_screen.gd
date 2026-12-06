@@ -60,6 +60,12 @@ const STICK_REARM := 0.3
 ## not also read as "join".
 const SEAT_INPUT_DELAY_MSEC := 250
 
+## The backdrop, and how much of it stays over the title screen's demo while that plays behind:
+## enough that the pages read easily over a world in daylight.
+const BACKDROP := Color(0.08, 0.1, 0.12)
+const BACKDROP_OVER_DEMO := 0.45
+
+var _background: ColorRect
 var _step: Step = Step.MODE
 var _mode: String = "offline"
 ## Device ids in the order they joined; index is the player slot.
@@ -107,13 +113,17 @@ func _ready() -> void:
 	show_step(Step.MODE)
 
 
+func _process(_delta: float) -> void:
+	_background.color.a = lerpf(1.0, BACKDROP_OVER_DEMO, TitleDemo.shown())
+
+
 # --- construction -------------------------------------------------------------------------
 
 func _build() -> void:
-	var background := ColorRect.new()
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	background.color = Color(0.08, 0.1, 0.12)
-	add_child(background)
+	_background = ColorRect.new()
+	_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_background.color = BACKDROP
+	add_child(_background)
 
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

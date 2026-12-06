@@ -13,6 +13,12 @@ var player: PlayerCharacter
 
 var _hearts: HeartsDisplay
 const ICON_SIZE := 40.0
+## The touch layout (_build_equipped_for_thumb): how far from the pane's bottom right corner the
+## buttons' arc runs, where on it each sits (degrees: 180 is straight left of the corner, 270
+## straight up) and how big each is, in the order sword, shield, usable.
+const THUMB_ARC := 235.0
+const THUMB_ANGLES: Array[float] = [225.0, 197.0, 253.0]
+const THUMB_SIZES: Array[float] = [116.0, 92.0, 92.0]
 const SLOT_SIZE := Vector2(54, 54)
 
 ## One entry per button: {"frame", "icon", "label"}.
@@ -154,6 +160,9 @@ func _build() -> void:
 ## Top right: an icon for each button -- sword, shield, and the equipped usable -- with the
 ## button that fires it underneath. The third frame stays empty until a usable is found.
 func _build_equipped() -> void:
+	if TouchControls.sticks() and player.is_local_player():
+		_build_equipped_for_thumb()
+		return
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -183,6 +192,46 @@ func _build_equipped() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(label)
 		_slots.append({"frame": frame, "icon": icon, "label": label})
+
+
+## On a touch screen the frames are buttons for the right thumb: round, large, and along an arc
+## about the pane's bottom right corner, the sword in the middle of it and largest. Nothing is
+## written under them: there are no keys.
+func _build_equipped_for_thumb() -> void:
+	for slot in ItemDB.HOTKEY_COUNT:
+		var side: float = THUMB_SIZES[mini(slot, THUMB_SIZES.size() - 1)]
+		var frame := PanelContainer.new()
+		frame.custom_minimum_size = Vector2(side, side)
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.08, 0.1, 0.13, 0.62)
+		box.set_border_width_all(3)
+		box.border_color = Color(0.7, 0.76, 0.86, 0.9)
+		box.set_corner_radius_all(int(side / 2.0))
+		box.corner_detail = 12
+		box.anti_aliasing = true
+		box.set_content_margin_all(side * 0.2)
+		frame.add_theme_stylebox_override("panel", box)
+		add_child(frame)
+		var icon := ItemIcon.new(&"", side * 0.6)
+		frame.add_child(icon)
+		var label := _make_label("", 12, Color.WHITE)
+		label.visible = false
+		add_child(label)
+		_slots.append({"frame": frame, "icon": icon, "label": label})
+	resized.connect(_place_thumb_buttons)
+	_place_thumb_buttons()
+
+
+func _place_thumb_buttons() -> void:
+	var inset := TouchControls.safe_inset(self)
+	var corner := size - Vector2(inset.z, inset.w)
+	for slot in _slots.size():
+		var frame := _slots[slot]["frame"] as Control
+		var angle := deg_to_rad(THUMB_ANGLES[mini(slot, THUMB_ANGLES.size() - 1)])
+		var centre := corner + Vector2(cos(angle), sin(angle)) * THUMB_ARC
+		frame.size = frame.custom_minimum_size
+		frame.position = centre - frame.size / 2.0
 
 
 ## Where equipment frame `slot` is, in this HUD's coordinates.

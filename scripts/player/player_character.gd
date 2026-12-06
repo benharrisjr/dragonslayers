@@ -980,6 +980,31 @@ func add_gold(amount: int) -> void:
 ## sword at a chest you meant to open, or opening a chest while a skeleton closes in, are both
 ## worse than one extra key.
 func _interact() -> void:
+	var found := interaction()
+	match found.get("what", ""):
+		"chest":
+			(found["target"] as TreasureChest).try_open(self)
+		"door":
+			(found["target"] as DungeonDoor).try_open(self)
+		"torch":
+			(found["target"] as DungeonTorch).try_light(self)
+		"shop":
+			set_shop_open(true, found["target"] as Shop)
+		_:
+			## Nothing else to do here: pick up the crate in front, if there is one.
+			lift_crate()
+
+
+## What the interact button would do here and now: {"what", "label", "target"}, or empty for
+## nothing. "what" is chest, door, torch, shop, crate or, with a shop's panel up, leave. The
+## label is the word for it on a button (the touch screen's shows only while there is one).
+func interaction() -> Dictionary:
+	if is_dead or not is_inside_tree():
+		return {}
+	if shop_open:
+		return {"what": "leave", "label": "Leave"}
+	if inventory_open or is_alight() or is_stunned():
+		return {}
 	var best: TreasureChest = null
 	var best_distance := TreasureChest.INTERACT_RADIUS
 	for node in get_tree().get_nodes_in_group("chests"):
@@ -991,16 +1016,20 @@ func _interact() -> void:
 			best_distance = distance
 			best = chest
 	if best != null:
-		best.try_open(self)
-	elif DungeonDoor.reachable(get_tree(), global_position) != null:
-		DungeonDoor.reachable(get_tree(), global_position).try_open(self)
-	elif DungeonTorch.reachable(get_tree(), global_position) != null:
-		DungeonTorch.reachable(get_tree(), global_position).try_light(self)
-	elif Shop.in_reach(get_tree(), global_position) != null:
-		set_shop_open(true, Shop.in_reach(get_tree(), global_position))
-	else:
-		## Nothing else to do here: pick up the crate in front, if there is one.
-		lift_crate()
+		return {"what": "chest", "label": "Open", "target": best}
+	var door := DungeonDoor.reachable(get_tree(), global_position)
+	if door != null:
+		return {"what": "door", "label": "Open", "target": door}
+	var torch := DungeonTorch.reachable(get_tree(), global_position)
+	if torch != null:
+		return {"what": "torch", "label": "Light", "target": torch}
+	var counter := Shop.in_reach(get_tree(), global_position)
+	if counter != null:
+		return {"what": "shop", "label": "Shop", "target": counter}
+	if carried == null and hook == null and is_on_floor() and not Chunk.nearest_liftable(
+			get_tree(), global_position, facing(), LIFT_REACH, true).is_empty():
+		return {"what": "crate", "label": "Lift"}
+	return {}
 
 
 # --- dungeons ---------------------------------------------------------------------------------
