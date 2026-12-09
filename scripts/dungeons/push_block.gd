@@ -16,6 +16,9 @@ const SLIDE_TIME := 0.5
 var room := Rect2()
 var dungeon: Dungeon
 
+## How far one push slides it.
+var step: float = STEP
+
 var _moving: bool = false
 
 
@@ -73,9 +76,10 @@ func _request_push(way: Vector3) -> void:
 	way = PushBlock.axis_of(way)
 	if way == Vector3.ZERO:
 		return
-	var to := position + way * STEP
+	var to := position + way * step
 	if not _room_for(to):
 		return
+	to = _landing(to)
 	if NetworkManager.is_networked():
 		_net_slide.rpc(to)
 	else:
@@ -93,6 +97,12 @@ func _net_slide(to: Vector3) -> void:
 	var slide := create_tween()
 	slide.tween_property(self, "position", to, SLIDE_TIME).set_trans(Tween.TRANS_SINE)
 	slide.tween_callback(func() -> void: _moving = false)
+
+
+## Host: where a slide to `to` ends. Here; a block that goes over uneven ground (PlayerStatue)
+## comes to rest on it.
+func _landing(to: Vector3) -> Vector3:
+	return to
 
 
 ## Host: whether it fits at `to` (in its parent's space): on its room's floor, and nothing there.

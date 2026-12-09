@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## What carries over is progress: opened chests, the party's gold, gear left on the ground, and
 ## each hero's kit, along with where they last stood and how their camera was turned (so they
-## pick up the next session where they left off). Skeletons, scenery and loose coins come back
+## pick up the next session where they left off). A hero nobody is playing stands as a statue in
+## the meantime (PlayerStatue), and is wherever that has been pushed to. Skeletons, scenery and loose coins come back
 ## fresh from the seed.
 
 
@@ -43,6 +44,14 @@ static func capture(world: GameWorld, save: WorldSave) -> void:
 		if body == null or body.archetype == null:
 			continue
 		characters[String(body.archetype.id)] = body.save_state()
+	## A hero standing as a statue is where the statue is, wherever it has been pushed to.
+	for node in tree.get_nodes_in_group(PlayerStatue.GROUP):
+		var statue := node as PlayerStatue
+		if statue == null or statue.owner_pid >= 0 or statue.is_queued_for_deletion():
+			continue
+		var kept: Dictionary = characters.get(String(statue.hero), statue.state).duplicate(true)
+		kept["position"] = statue.global_position
+		characters[String(statue.hero)] = kept
 	save.characters = characters
 
 

@@ -16,7 +16,7 @@ const DEADZONE := 0.25
 const ACTIONS: Array[String] = [
 	"left", "right", "up", "down", "jump", "dash",
 	"item_1", "item_2", "item_3", "inventory", "wheel",
-	"target_next", "target_prev", "interact",
+	"target_next", "target_prev", "interact", "statue",
 	"cam_left", "cam_right", "cam_up", "cam_down", "cam_snap",
 	"wheel_left", "wheel_right", "wheel_up", "wheel_down",
 ]
@@ -39,6 +39,7 @@ const KEYS: Dictionary = {
 	"target_next": [KEY_TAB],
 	"target_prev": [KEY_BACKSPACE],
 	"interact": [KEY_F],
+	"statue": [KEY_T],
 	"cam_left": [KEY_Z],
 	"cam_right": [KEY_C],
 	"cam_snap": [KEY_X],
@@ -57,6 +58,7 @@ const PAD_BUTTONS: Dictionary = {
 	"target_prev": JOY_BUTTON_LEFT_SHOULDER,
 	"target_next": JOY_BUTTON_RIGHT_SHOULDER,
 	"interact": JOY_BUTTON_DPAD_UP,
+	"statue": JOY_BUTTON_DPAD_LEFT,
 	"cam_snap": JOY_BUTTON_RIGHT_STICK,
 }
 

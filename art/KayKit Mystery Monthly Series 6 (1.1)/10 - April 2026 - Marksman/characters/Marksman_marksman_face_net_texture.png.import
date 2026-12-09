@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cj3pfexdn25er"
-path="res://.godot/imported/Marksman_marksman_face_net_texture.png-3c9860c278e2178425e0f6e7a69cf3c3.ctex"
+uid="uid://h7wosfbadvfa"
+path.s3tc="res://.godot/imported/Marksman_marksman_face_net_texture.png-3c9860c278e2178425e0f6e7a69cf3c3.s3tc.ctex"
+path.etc2="res://.godot/imported/Marksman_marksman_face_net_texture.png-3c9860c278e2178425e0f6e7a69cf3c3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b7a1d0cdd530ab1be2f0f23706f32444"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/10 - April 2026 - Marksman/characters/Marksman_marksman_face_net_texture.png"
-dest_files=["res://.godot/imported/Marksman_marksman_face_net_texture.png-3c9860c278e2178425e0f6e7a69cf3c3.ctex"]
+dest_files=["res://.godot/imported/Marksman_marksman_face_net_texture.png-3c9860c278e2178425e0f6e7a69cf3c3.s3tc.ctex", "res://.godot/imported/Marksman_marksman_face_net_texture.png-3c9860c278e2178425e0f6e7a69cf3c3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

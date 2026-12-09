@@ -100,6 +100,11 @@ func interact_pressed() -> bool:
 	return enabled and Input.is_action_just_pressed(_prefix + "interact")
 
 
+## Turns the hero into their statue, and back.
+func statue_pressed() -> bool:
+	return enabled and Input.is_action_just_pressed(_prefix + "statue")
+
+
 ## Camera yaw, as a -1..1 rate rather than a delta, so the camera integrates it at its own
 ## speed and a stick held at half deflection turns at half rate.
 func camera_turn() -> float:

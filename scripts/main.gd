@@ -189,6 +189,10 @@ func _handle_command_line() -> void:
 		capture.path = args["capture"]
 		capture.delay = float(args.get("capture-delay", "5"))
 		capture.touch = args.has("capture-touch")
+		capture.statues = args.has("capture-statue")
+		capture.statue_back = args.get("capture-statue", "") == "back"
+		capture.statue_look = args.get("capture-statue", "") == "look"
+		capture.statue_view = String(args.get("capture-statue", ""))
 		capture.follow_up = int(args.get("capture-count", "0"))
 		capture.overview = args.has("capture-overview")
 		capture.overview_focus = String(args.get("capture-overview", ""))

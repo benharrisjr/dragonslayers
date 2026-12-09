@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://6y1f8haal01r"
-path="res://.godot/imported/Robot_Two_robot_texture.png-63112b27e340cb5a0759c01a30bbdd98.ctex"
+uid="uid://o4v3pwnk2ulm"
+path.s3tc="res://.godot/imported/Robot_Two_robot_texture.png-63112b27e340cb5a0759c01a30bbdd98.s3tc.ctex"
+path.etc2="res://.godot/imported/Robot_Two_robot_texture.png-63112b27e340cb5a0759c01a30bbdd98.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4c6636c0a047bfffdaf82880082c1dc5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/12 - June 2024 - Robot/characters/Robot_Two_robot_texture.png"
-dest_files=["res://.godot/imported/Robot_Two_robot_texture.png-63112b27e340cb5a0759c01a30bbdd98.ctex"]
+dest_files=["res://.godot/imported/Robot_Two_robot_texture.png-63112b27e340cb5a0759c01a30bbdd98.s3tc.ctex", "res://.godot/imported/Robot_Two_robot_texture.png-63112b27e340cb5a0759c01a30bbdd98.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -235,6 +235,8 @@ func _populate() -> void:
 	_players_root = Node3D.new()
 	_players_root.name = "Players"
 	add_child(_players_root)
+	## Before the party, so nobody new to the world is stood where a statue already is.
+	_raise_saved_statues()
 	_spawn_players()
 	_resume_progress()
 	process_mode = Node.PROCESS_MODE_INHERIT
@@ -566,6 +568,138 @@ func chunk_containing(point: Vector3) -> Chunk:
 	return chunks[index] if index < chunks.size() else null
 
 
+# --- statues ----------------------------------------------------------------------------------
+
+## The statue called `key` (PlayerStatue): "Statue_<hero>" for a hero nobody is playing,
+## "Statue_P<pid>" for a player who has turned into theirs.
+func statue(key: String) -> PlayerStatue:
+	if _players_root == null:
+		return null
+	var found := _players_root.get_node_or_null("Statues/" + key) as PlayerStatue
+	return found if found != null and not found.is_queued_for_deletion() else null
+
+
+static func statue_key(hero: StringName) -> String:
+	return "Statue_%s" % hero
+
+
+static func live_statue_key(pid: int) -> String:
+	return "Statue_P%d" % pid
+
+
+## On this machine: stands a statue of `hero` at `at`, facing `yaw`. Called with the same
+## things on every machine, so it is the same statue in the same place on each. One already
+## there under that name is moved instead.
+func raise_statue(key: String, hero: StringName, state: Dictionary, at: Vector3, yaw: float,
+		pose: int, pid: int = -1) -> PlayerStatue:
+	if _players_root == null or not at.is_finite():
+		return null
+	var root := _players_root.get_node_or_null("Statues") as Node3D
+	if root == null:
+		root = Node3D.new()
+		root.name = "Statues"
+		_players_root.add_child(root)
+	var standing := statue(key)
+	if standing == null:
+		standing = PlayerStatue.new()
+		standing.name = key
+		standing.raise(hero, state, pose, pid)
+		root.add_child(standing)
+	standing.global_position = at
+	standing.rotation.y = yaw
+	standing.reset_physics_interpolation()
+	return standing
+
+
+## On this machine: takes the statue called `key` away.
+func drop_statue(key: String) -> void:
+	var standing := statue(key)
+	if standing != null:
+		standing.get_parent().remove_child(standing)
+		standing.queue_free()
+
+
+## Host: a statue for every machine, in a puff of smoke if anyone is there to see it appear.
+func _broadcast_statue(key: String, hero: StringName, state: Dictionary, at: Vector3,
+		yaw: float, smoke: bool) -> void:
+	var pose := randi()
+	if NetworkManager.is_networked():
+		_net_raise_statue.rpc(key, hero, state, at, yaw, pose, -1, smoke)
+	_net_raise_statue(key, hero, state, at, yaw, pose, -1, smoke)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_raise_statue(key: String, hero: StringName, state: Dictionary, at: Vector3,
+		yaw: float, pose: int, pid: int = -1, smoke: bool = false) -> void:
+	var standing := raise_statue(key, hero, state, at, yaw, pose, pid)
+	if standing == null:
+		return
+	## Onto the ground under it, once the ground is there to be found.
+	_settle_statue(standing)
+	if smoke:
+		PlayerStatue.puff(get_tree(), at)
+
+
+func _settle_statue(standing: PlayerStatue) -> void:
+	for _frame in 2:
+		await get_tree().physics_frame
+	if is_instance_valid(standing):
+		standing.settle()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_drop_statue(key: String, smoke: bool = false) -> void:
+	var standing := statue(key)
+	if standing != null and smoke:
+		PlayerStatue.puff(get_tree(), standing.global_position)
+	drop_statue(key)
+
+
+func _broadcast_drop_statue(key: String, smoke: bool) -> void:
+	if NetworkManager.is_networked():
+		_net_drop_statue.rpc(key, smoke)
+	_net_drop_statue(key, smoke)
+
+
+## Host, as a saved world opens: every hero it knows that nobody is playing this session stands
+## as a statue where they were left.
+func _raise_saved_statues() -> void:
+	if GameState.world == null or not NetworkManager.is_host():
+		return
+	var playing: Array[StringName] = []
+	for pid in PlayerRegistry.all_pids():
+		playing.append(PlayerRegistry.archetype_of(pid))
+	for hero_name: String in GameState.world.characters:
+		var hero := StringName(hero_name)
+		var state: Variant = GameState.world.characters[hero_name]
+		if playing.has(hero) or not state is Dictionary or ArchetypeDB.get_archetype(hero) == null:
+			continue
+		var at: Variant = (state as Dictionary).get("position", null)
+		if not at is Vector3 or not PlayerCharacter.is_resumable(get_tree(), at):
+			continue
+		var view: Variant = (state as Dictionary).get("view", null)
+		var yaw: float = (view as Vector3).x + PI if view is Vector3 else 0.0
+		_broadcast_statue(statue_key(hero), hero, state, at, yaw, false)
+
+
+## Host: `body`'s player has left a match that is carrying on. What they had is kept (in the save,
+## if there is one), and they stand as a statue where they were.
+func _leave_statue(body: PlayerCharacter) -> void:
+	if body == null or body.archetype == null or body.is_dead:
+		return
+	var hero := body.archetype.id
+	var at := body.resume_position if body.resume_position.is_finite() else body.global_position
+	var as_statue := statue(live_statue_key(body.pid))
+	if as_statue != null:
+		at = as_statue.global_position
+		_broadcast_drop_statue(String(as_statue.name), false)
+	var state := body.save_state()
+	state["position"] = at
+	if GameState.world != null:
+		GameState.world.characters[String(hero)] = state
+	_broadcast_statue(statue_key(hero), hero, state, at, body.rotation.y, true)
+
+
 ## Picks up where the world left off. The host lays its save (if this is a saved world) over the
 ## fresh build; a client asks the host what has changed so far -- which is also how someone
 ## joining mid-match sees the chests already opened, the party's gold and everyone's kit.
@@ -613,6 +747,12 @@ func _request_catch_up() -> void:
 		var body := PlayerRegistry.body_of(pid) as PlayerCharacter
 		if body != null:
 			_net_restore_player.rpc_id(peer, pid, body.save_state())
+	for node in get_tree().get_nodes_in_group(PlayerStatue.GROUP):
+		var standing := node as PlayerStatue
+		if standing != null and not standing.is_queued_for_deletion():
+			_net_raise_statue.rpc_id(peer, String(standing.name), standing.hero, standing.state,
+					standing.global_position, standing.rotation.y, standing.pose_seed,
+					standing.owner_pid)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -844,6 +984,10 @@ func reconcile_players() -> void:
 		if not PlayerRegistry.roster.has(pid):
 			var body := PlayerRegistry.body_of(pid)
 			if body != null:
+				## Someone leaving a match that goes on without them. (Not the match itself
+				## ending, when the roster empties.)
+				if NetworkManager.is_host() and not PlayerRegistry.roster.is_empty():
+					_leave_statue(body as PlayerCharacter)
 				body.queue_free()
 			PlayerRegistry.despawn(pid)
 
@@ -867,8 +1011,18 @@ func _spawn_player(pid: int) -> void:
 	var order := PlayerRegistry.all_pids()
 	order.sort()
 	var angle := TAU * float(maxi(0, order.find(pid))) / 8.0
-	player.global_position = origin + Vector3(
+	var spot := origin + Vector3(
 		cos(angle) * PLAYER_SPAWN_SPREAD, 1.0, sin(angle) * PLAYER_SPAWN_SPREAD)
+	## Not on the head of a hero left standing there as a statue: a step further out.
+	for _try in 6:
+		var taken := false
+		for node in get_tree().get_nodes_in_group(PlayerStatue.GROUP):
+			var gap := (node as Node3D).global_position - spot
+			taken = taken or Vector2(gap.x, gap.z).length() < PlayerStatue.BASE + 0.4
+		if not taken:
+			break
+		spot += Vector3(cos(angle), 0.0, sin(angle)) * 1.7
+	player.global_position = spot
 	player.reset_physics_interpolation()
 	player.configure(pid, archetype)
 	_add_player_sync(player)
@@ -877,6 +1031,12 @@ func _spawn_player(pid: int) -> void:
 		_pending_restore.erase(pid)
 	elif NetworkManager.is_host():
 		var saved := WorldPersistence.character_for(GameState.world, archetype.id)
+		## Their statue comes down, and they start from wherever it has been pushed to.
+		var standing := statue(statue_key(archetype.id))
+		if standing != null:
+			saved = (saved if not saved.is_empty() else standing.state).duplicate(true)
+			saved["position"] = standing.global_position
+			_broadcast_drop_statue(String(standing.name), true)
 		if not saved.is_empty():
 			_broadcast_restore.call_deferred(pid, saved)
 
@@ -898,7 +1058,7 @@ func _add_player_sync(player: PlayerCharacter) -> void:
 				SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	## Where they would be put back next session and how their camera sits, so the host (which
 	## writes the save) knows it for every player, not only its own. Rarely changes.
-	for property in [".:resume_position", ".:resume_view"]:
+	for property in [".:resume_position", ".:resume_view", ".:is_statue"]:
 		config.add_property(NodePath(property))
 		config.property_set_replication_mode(NodePath(property),
 				SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)

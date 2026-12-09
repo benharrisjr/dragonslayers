@@ -251,6 +251,14 @@ var _stun_left: float = 0.0
 var carried: Node3D
 ## The stone block being walked into (PushBlock), and for how long.
 var _pushing: PushBlock
+## Turned into their own statue (PlayerStatue), which stands in the world in their place until
+## they turn back: they cannot move or be hurt, and go wherever it is pushed. Set on every
+## machine by the owner's call, and synced for anyone who joins while it is so.
+var is_statue: bool = false:
+	set(value):
+		if is_statue != value:
+			is_statue = value
+			_show_as_statue()
 var _push_time: float = 0.0
 ## Bugs caught and not yet spent. Personal, and kept through death.
 var bugs: int = 0
@@ -384,6 +392,12 @@ func _physics_process(delta: float) -> void:
 		clamp_speed()
 		move_and_slide()
 		return
+
+	if is_statue:
+		_stand_as_statue()
+		return
+	if _input != null and _input.statue_pressed():
+		toggle_statue()
 
 	_charge_seen = false
 	if showcase_left > 0.0:
@@ -982,6 +996,8 @@ func add_gold(amount: int) -> void:
 func _interact() -> void:
 	var found := interaction()
 	match found.get("what", ""):
+		"statue":
+			(found["target"] as PlayerStatue).read(self)
 		"chest":
 			(found["target"] as TreasureChest).try_open(self)
 		"door":
@@ -996,7 +1012,7 @@ func _interact() -> void:
 
 
 ## What the interact button would do here and now: {"what", "label", "target"}, or empty for
-## nothing. "what" is chest, door, torch, shop, crate or, with a shop's panel up, leave. The
+## nothing. "what" is chest, door, torch, shop, statue, crate or, with a shop's panel up, leave. The
 ## label is the word for it on a button (the touch screen's shows only while there is one).
 func interaction() -> Dictionary:
 	if is_dead or not is_inside_tree():
@@ -1026,10 +1042,104 @@ func interaction() -> Dictionary:
 	var counter := Shop.in_reach(get_tree(), global_position)
 	if counter != null:
 		return {"what": "shop", "label": "Shop", "target": counter}
+	var plaque := PlayerStatue.readable(get_tree(), global_position, pid)
+	if plaque != null:
+		return {"what": "statue", "label": "Read", "target": plaque}
 	if carried == null and hook == null and is_on_floor() and not Chunk.nearest_liftable(
 			get_tree(), global_position, facing(), LIFT_REACH, true).is_empty():
 		return {"what": "crate", "label": "Lift"}
 	return {}
+
+
+# --- as a statue ------------------------------------------------------------------------------
+
+## Whether the hero can turn to stone here and now: on their feet, hands free, nothing else going
+## on.
+func can_become_statue() -> bool:
+	return not is_dead and not is_statue and is_on_floor() and carried == null and hook == null \
+			and not is_alight() and not is_stunned() and not menu_open() and not is_showcasing() \
+			and not is_rafting() and not is_swimming() and not _dashing and GameWorld.of(self) != null
+
+
+## Owner side: into their statue, or out of it. The owner says so to every machine, with where
+## it stands and the pose it is caught in, so it is the same statue everywhere.
+func toggle_statue() -> void:
+	if not _is_local:
+		return
+	if is_statue:
+		if NetworkManager.is_networked():
+			_net_leave_statue.rpc()
+		else:
+			_net_leave_statue()
+		return
+	if not can_become_statue():
+		return
+	var at := _ground_under(global_position)
+	at = at - Vector3.UP * 0.02 if at.is_finite() else global_position
+	var pose := randi()
+	if NetworkManager.is_networked():
+		_net_become_statue.rpc(at, rotation.y, pose, save_state())
+	else:
+		_net_become_statue(at, rotation.y, pose, save_state())
+
+
+@rpc("authority", "call_local", "reliable")
+func _net_become_statue(at: Vector3, yaw: float, pose: int, state: Dictionary) -> void:
+	var world := GameWorld.of(self)
+	if world == null or archetype == null:
+		return
+	PlayerStatue.puff(get_tree(), at)
+	world.raise_statue(GameWorld.live_statue_key(pid), archetype.id, state, at, yaw, pose, pid)
+	is_statue = true
+
+
+@rpc("authority", "call_local", "reliable")
+func _net_leave_statue() -> void:
+	var world := GameWorld.of(self)
+	var standing := world.statue(GameWorld.live_statue_key(pid)) if world != null else null
+	var at := standing.global_position if standing != null else global_position
+	var yaw := standing.rotation.y if standing != null else rotation.y
+	PlayerStatue.puff(get_tree(), at)
+	if world != null:
+		world.drop_statue(GameWorld.live_statue_key(pid))
+	is_statue = false
+	if _is_local:
+		## Back on their feet where the statue stood, which may not be where it was raised.
+		global_position = at + Vector3.UP * 0.1
+		rotation.y = yaw
+		velocity = Vector3.ZERO
+		knockback_time = 0.0
+		reset_physics_interpolation()
+
+
+## On every machine: the hero is out of sight and out of the way while their statue stands in
+## for them, and back when it goes.
+func _show_as_statue() -> void:
+	if visual != null:
+		visual.visible = not is_statue
+	collision_layer = 0 if is_statue else LAYER_COMBATANT
+	collision_mask = 0 if is_statue else LAYER_WORLD | LAYER_COMBATANT | LAYER_SCENERY | LAYER_LEDGE
+	if is_statue:
+		blocking = false
+		cancel_charge()
+		stop_dash()
+		if targeting != null:
+			targeting.set_target(null)
+
+
+## Owner side, each physics frame as a statue: the hero is wherever their statue is (so their
+## camera follows it when it is pushed, and it is where they are saved), and only the button
+## that turns them back does anything.
+func _stand_as_statue() -> void:
+	var world := GameWorld.of(self)
+	var standing := world.statue(GameWorld.live_statue_key(pid)) if world != null else null
+	velocity = Vector3.ZERO
+	if standing != null:
+		global_position = standing.global_position + Vector3.UP * PlayerStatue.BASE_HEIGHT
+		_safe_position = standing.global_position
+		resume_position = standing.global_position
+	if _input != null and _input.statue_pressed():
+		toggle_statue()
 
 
 # --- dungeons ---------------------------------------------------------------------------------
@@ -1398,7 +1508,7 @@ func is_showcasing() -> bool:
 
 ## Iron boots keep their wearer's feet: no blow, gust or shove moves them.
 func apply_knockback(direction: Vector3, force: float, lift: float) -> void:
-	if has_item(ItemDB.IRON_BOOTS):
+	if has_item(ItemDB.IRON_BOOTS) or is_statue:
 		return
 	super(direction, force, lift)
 
@@ -1648,6 +1758,9 @@ func _drop_on_ground(items: Array[StringName]) -> void:
 ## broadcast: damage from the front is cancelled outright and the shove is cut to a third.
 func take_damage(amount: int, from_position: Vector3, knockback: float,
 		knockback_lift: float) -> void:
+	## Stone does not bleed.
+	if is_statue:
+		return
 	if blocking and blocks_from(from_position):
 		amount = 0
 		knockback *= float(off_hand().get("shove", 1.0))

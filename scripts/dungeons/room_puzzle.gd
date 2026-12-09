@@ -126,6 +126,10 @@ func _physics_process(delta: float) -> void:
 					if body != null and not body.is_dead and switch.under(body.global_position):
 						solve()
 						break
+				## A statue shoved onto it holds it down as well as anybody standing there.
+				for node in get_tree().get_nodes_in_group(PlayerStatue.GROUP):
+					if not solved and switch.under((node as Node3D).global_position):
+						solve()
 
 
 func _watch_fight() -> void:

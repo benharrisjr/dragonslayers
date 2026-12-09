@@ -125,6 +125,13 @@ var _thrown: bool = false
 var touch: bool = false
 var _touch_step: int = 0
 var _touch_from := Vector3.ZERO
+## `--capture-statue`: a row of other heroes' statues in front of the first player, who reads a
+## plaque, shoves one, knocks one with the sword, and turns into their own and back.
+var statues: bool = false
+var _statue_step := 0
+var statue_back: bool = false
+var statue_look: bool = false
+var statue_view: String = ""
 var _touch_yaw := 0.0
 var _touch_chest: TreasureChest
 var _geared: bool = false
@@ -178,6 +185,8 @@ func _process(delta: float) -> void:
 					(hud.get("_shop") as ShopPanel).select(StringName(shop_view.get_slice(":", 1)))
 	if rock:
 		_drive_rock()
+	if statues:
+		_drive_statues()
 	if tree and not _at_tree and _elapsed > delay - 2.0:
 		_at_tree = true
 		var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
@@ -752,6 +761,91 @@ func _finger(index: int, at: Vector2, pressed: bool, drag: bool = false,
 	Input.parse_input_event(event)
 
 
+func _drive_statues() -> void:
+	var main := get_parent() as Main
+	if main.world == null or PlayerRegistry.local_pids().is_empty():
+		return
+	var world := main.world
+	var hero := PlayerRegistry.body_of(PlayerRegistry.local_pids()[0]) as PlayerCharacter
+	if statue_view in ["report", "shove"]:
+		## For a saved world played over several runs: says what stands where, shoves each
+		## statue a step (`shove`), and saves before the run ends.
+		var at: Array[float] = [3.0, 2.0, 0.4]
+		if _statue_step >= at.size() or _elapsed < delay - at[_statue_step]:
+			return
+		var standing: Array[String] = []
+		for node in get_tree().get_nodes_in_group(PlayerStatue.GROUP):
+			standing.append("%s at %s" % [node.name,
+					(node as Node3D).global_position.snapped(Vector3.ONE * 0.1)])
+			if _statue_step == 1 and statue_view == "shove":
+				var block := node as PlayerStatue
+				for way: Vector3 in [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]:
+					if block._room_for(block.position + way * block.step):
+						block.request_push(way)
+						break
+		standing.sort()
+		print("statue: %s (%s) at %s; standing: %s" % [hero.archetype.id,
+				"statue" if hero.is_statue else "walking",
+				hero.global_position.snapped(Vector3.ONE * 0.1), "; ".join(PackedStringArray(standing))])
+		if _statue_step == 2:
+			world.save_progress()
+		_statue_step += 1
+		return
+	var steps: Array[float] = [5.0, 4.0, 3.0, 2.2, 1.2, 0.5]
+	if hero == null or _statue_step >= steps.size() or _elapsed < delay - steps[_statue_step]:
+		return
+	var first := world.statue(GameWorld.statue_key(ArchetypeDB.ORDER[1]))
+	match _statue_step:
+		0:
+			var along := hero.global_position + Vector3(-3.0, 0.0, -4.5)
+			var number := 0
+			for id: StringName in ArchetypeDB.ORDER:
+				if id == hero.archetype.id or number >= 4:
+					continue
+				var state := hero.save_state()
+				state["sword_level"] = number % 3
+				state["gear"] = ["hookshot", "boomerang", "lantern"].slice(0, number)
+				world._broadcast_statue(GameWorld.statue_key(id), id, state,
+						along + Vector3(number * 2.2, 2.0, 0.0), PI if statue_look else 0.0, true)
+				number += 1
+		1:
+			print("statue: %d standing; first at %s, plaque %s" % [
+					get_tree().get_nodes_in_group(PlayerStatue.GROUP).size(),
+					first.global_position, first.plaque_lines()])
+			hero.global_position = first.plaque_position() + Vector3(0.0, 0.3, 1.0)
+			if statue_look:
+				## Stood back to look at the row of them, and nothing else.
+				hero.global_position = first.global_position + Vector3(3.3, 0.3, -4.6)
+				_statue_step = steps.size()
+			hero.reset_physics_interpolation()
+		2:
+			print("statue: interact reads %s" % hero.interaction().get("label", ""))
+			hero._interact()
+			var before := first.global_position
+			first.request_push(Vector3.FORWARD)
+			get_tree().create_timer(0.7).timeout.connect(func() -> void:
+				print("statue: pushed %s" % (first.global_position - before)))
+		3:
+			var before := first.global_position
+			PlayerStatue.struck(get_tree(), first.global_position + Vector3.UP, 1.0,
+					first.global_position + Vector3.LEFT * 2.0)
+			get_tree().create_timer(0.7).timeout.connect(func() -> void:
+				print("statue: struck, moved %s" % (first.global_position - before)))
+			hero.global_position += Vector3(2.2, 0.0, 1.5)
+			hero.reset_physics_interpolation()
+		4:
+			hero.toggle_statue()
+			print("statue: hero turned %s, hidden %s, own statue %s" % [hero.is_statue,
+					not hero.visual.visible,
+					world.statue(GameWorld.live_statue_key(hero.pid)) != null])
+		5:
+			if statue_back:
+				hero.toggle_statue()
+				print("statue: hero back %s, own statue gone %s" % [not hero.is_statue,
+						world.statue(GameWorld.live_statue_key(hero.pid)) == null])
+	_statue_step += 1
+
+
 func _drive_touch() -> void:
 	var main := get_parent() as Main
 	if main.split_screen == null or main.split_screen.huds.is_empty() or PlayerRegistry.local_pids().is_empty():
@@ -791,7 +885,7 @@ func _drive_touch() -> void:
 			_finger(1, Vector2.ZERO, false)
 		7:
 			print("touch: sword button held %s" % Input.is_action_pressed("p%d_item_1" % hero.slot()))
-			_finger(1, pane.position + hud.touch.button_rect(1).get_center() * SplitScreen.HUD_SCALE, true)
+			_finger(1, pane.position + hud.touch.button_rect(2).get_center() * SplitScreen.HUD_SCALE, true)
 		8:
 			_finger(1, Vector2.ZERO, false)
 		9:

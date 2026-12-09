@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://nfcxar51jh6"
-path="res://.godot/imported/PlantWarrior_plantcreatures_texture.png-ed16c404ceb44dde823cd99287b0839f.ctex"
+uid="uid://brv7atbe2l7af"
+path.s3tc="res://.godot/imported/PlantWarrior_plantcreatures_texture.png-ed16c404ceb44dde823cd99287b0839f.s3tc.ctex"
+path.etc2="res://.godot/imported/PlantWarrior_plantcreatures_texture.png-ed16c404ceb44dde823cd99287b0839f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fbaff341b277cf6cb8e0ee180ca119b6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/5 - November 2025 - Plant Warrior/characters/PlantWarrior_plantcreatures_texture.png"
-dest_files=["res://.godot/imported/PlantWarrior_plantcreatures_texture.png-ed16c404ceb44dde823cd99287b0839f.ctex"]
+dest_files=["res://.godot/imported/PlantWarrior_plantcreatures_texture.png-ed16c404ceb44dde823cd99287b0839f.s3tc.ctex", "res://.godot/imported/PlantWarrior_plantcreatures_texture.png-ed16c404ceb44dde823cd99287b0839f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

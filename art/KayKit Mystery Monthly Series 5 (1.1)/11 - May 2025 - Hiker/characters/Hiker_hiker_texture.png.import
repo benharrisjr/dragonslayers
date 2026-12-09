@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cqnh7a2bvne4m"
-path="res://.godot/imported/Hiker_hiker_texture.png-986511f410cadd8e3a4489c903b57abf.ctex"
+uid="uid://b3c76kxef8y03"
+path.s3tc="res://.godot/imported/Hiker_hiker_texture.png-986511f410cadd8e3a4489c903b57abf.s3tc.ctex"
+path.etc2="res://.godot/imported/Hiker_hiker_texture.png-986511f410cadd8e3a4489c903b57abf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fdd6491d4245e7d9eaa673b0d228bd87"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 5 (1.1)/11 - May 2025 - Hiker/characters/Hiker_hiker_texture.png"
-dest_files=["res://.godot/imported/Hiker_hiker_texture.png-986511f410cadd8e3a4489c903b57abf.ctex"]
+dest_files=["res://.godot/imported/Hiker_hiker_texture.png-986511f410cadd8e3a4489c903b57abf.s3tc.ctex", "res://.godot/imported/Hiker_hiker_texture.png-986511f410cadd8e3a4489c903b57abf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

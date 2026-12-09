@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bo3evajjrcjwj"
-path="res://.godot/imported/Superhero_superhero_texture.png-6d63df92d6b5bb82e9947a500969b667.ctex"
+uid="uid://be4y4n7ybsc2a"
+path.s3tc="res://.godot/imported/Superhero_superhero_texture.png-6d63df92d6b5bb82e9947a500969b667.s3tc.ctex"
+path.etc2="res://.godot/imported/Superhero_superhero_texture.png-6d63df92d6b5bb82e9947a500969b667.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "070cf6956f5c1c7e20b73be38dd365a3"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 5 (1.1)/2 - August 2024 - Superhero/characters/Superhero_superhero_texture.png"
-dest_files=["res://.godot/imported/Superhero_superhero_texture.png-6d63df92d6b5bb82e9947a500969b667.ctex"]
+dest_files=["res://.godot/imported/Superhero_superhero_texture.png-6d63df92d6b5bb82e9947a500969b667.s3tc.ctex", "res://.godot/imported/Superhero_superhero_texture.png-6d63df92d6b5bb82e9947a500969b667.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

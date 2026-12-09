@@ -31,6 +31,10 @@ static func execute(caster: Combatant, ability: AbilityData, origin: Vector3,
 				var reach := maxf(ability.range, 1.5)
 				DungeonEntrance.struck(caster.get_tree(),
 						current_origin + facing.normalized() * reach * 0.5, reach * 0.6)
+				## And a swing at a statue knocks it a step back.
+				PlayerStatue.struck(caster.get_tree(),
+						current_origin + facing.normalized() * reach * 0.5, reach * 0.6,
+						current_origin)
 		AbilityData.Shape.PROJECTILE:
 			if ability.projectile_count <= 1:
 				caster.fire_projectile(ability, current_origin, aim)

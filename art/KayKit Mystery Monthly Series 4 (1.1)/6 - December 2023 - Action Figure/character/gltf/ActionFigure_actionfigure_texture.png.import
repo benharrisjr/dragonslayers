@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://xyw3ip2jp8x"
-path="res://.godot/imported/ActionFigure_actionfigure_texture.png-9a9ffb29d5a091f4a0814297cfe6d42e.ctex"
+uid="uid://drqm5g6w2fc7e"
+path.s3tc="res://.godot/imported/ActionFigure_actionfigure_texture.png-9a9ffb29d5a091f4a0814297cfe6d42e.s3tc.ctex"
+path.etc2="res://.godot/imported/ActionFigure_actionfigure_texture.png-9a9ffb29d5a091f4a0814297cfe6d42e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e10fa71b029ca7c94019c086641e5a4b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/6 - December 2023 - Action Figure/character/gltf/ActionFigure_actionfigure_texture.png"
-dest_files=["res://.godot/imported/ActionFigure_actionfigure_texture.png-9a9ffb29d5a091f4a0814297cfe6d42e.ctex"]
+dest_files=["res://.godot/imported/ActionFigure_actionfigure_texture.png-9a9ffb29d5a091f4a0814297cfe6d42e.s3tc.ctex", "res://.godot/imported/ActionFigure_actionfigure_texture.png-9a9ffb29d5a091f4a0814297cfe6d42e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://86je7pckub4m"
-path="res://.godot/imported/ToySoldier_toy_soldier_texture.png-b3ed023a26abf3741a3202b7f7886d90.ctex"
+uid="uid://cl8hl7iwjan5b"
+path.s3tc="res://.godot/imported/ToySoldier_toy_soldier_texture.png-b3ed023a26abf3741a3202b7f7886d90.s3tc.ctex"
+path.etc2="res://.godot/imported/ToySoldier_toy_soldier_texture.png-b3ed023a26abf3741a3202b7f7886d90.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "14a49d69a17d1bcf5e10600d95aea7ab"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/6 - December 2025 - Toy Soldier/characters/ToySoldier_toy_soldier_texture.png"
-dest_files=["res://.godot/imported/ToySoldier_toy_soldier_texture.png-b3ed023a26abf3741a3202b7f7886d90.ctex"]
+dest_files=["res://.godot/imported/ToySoldier_toy_soldier_texture.png-b3ed023a26abf3741a3202b7f7886d90.s3tc.ctex", "res://.godot/imported/ToySoldier_toy_soldier_texture.png-b3ed023a26abf3741a3202b7f7886d90.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

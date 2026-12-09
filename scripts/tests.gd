@@ -55,6 +55,7 @@ func _ready() -> void:
 	await _test_sight_and_stairs()
 	await _test_room_puzzles()
 	await _test_room_floors()
+	_test_statues()
 
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -5726,3 +5727,72 @@ func _frames(seconds: float) -> void:
 	while left > 0.0:
 		await get_tree().physics_frame
 		left -= 1.0 / Engine.physics_ticks_per_second
+
+
+func _test_statues() -> void:
+	print("\n--- heroes left standing as statues")
+	var state := {"gear": ["sword", "shield", "hookshot"], "max_health": 8, "armor_level": 1,
+			"sword_level": 1, "shield_level": 0, "bugs": 3, "gold_collected": 40,
+			"position": Vector3(5.0, 0.0, 5.0)}
+	var statue := PlayerStatue.new()
+	statue.raise(&"knight", state, 1234)
+	add_child(statue)
+	var stone := 0
+	var meshes := statue.visual.find_children("*", "MeshInstance3D", true, false)
+	for mesh in meshes:
+		if (mesh as MeshInstance3D).material_override is ShaderMaterial:
+			stone += 1
+	_check("a statue is its hero's model, all of it in stone",
+			statue.visual != null and not meshes.is_empty() and stone == meshes.size(),
+			"%d of %d" % [stone, meshes.size()])
+	_check("held still, part way through a pose", not statue.visual.animation_player.is_playing()
+			and statue.visual.animation_player.assigned_animation != "")
+	var other := PlayerStatue.new()
+	other.raise(&"knight", state, 99)
+	add_child(other)
+	var poses := {}
+	for pose_seed in 40:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = pose_seed
+		poses[rng.randi() % PlayerStatue.POSES.size()] = true
+	_check("in a pose picked afresh each time", poses.size() > 4, str(poses.size()))
+	var lines := statue.plaque_lines()
+	_check("its plaque names the hero and what they carry",
+			lines[0] == "Knight" and "\n".join(lines).contains("Hookshot")
+			and "\n".join(lines).contains("4 hearts") and "\n".join(lines).contains("armour level 1"),
+			str(lines))
+	_check("and is read from in front of it, not from behind",
+			PlayerStatue.readable(get_tree(), statue.plaque_position() + Vector3(0, -0.5, 0.8)) == statue
+			and PlayerStatue.readable(get_tree(), statue.global_position + Vector3(0, 0, -3.0)) == null)
+	_check("one shove moves it a step, less than a dungeon's block goes",
+			is_equal_approx(statue.step, PlayerStatue.SHOVE) and statue.step < PushBlock.STEP)
+	var switch := FloorSwitch.new()
+	add_child(switch)
+	switch.global_position = Vector3(30.0, 0.0, 30.0)
+	statue.global_position = Vector3(28.0, 0.0, 30.0)
+	var off := switch.under(statue.global_position)
+	statue.global_position = Vector3(30.2, 0.0, 30.1)
+	_check("a statue on a floor switch holds it down", not off and switch.under(statue.global_position))
+
+	## A hero who has turned into theirs.
+	var pid := PlayerRegistry.make_pid(1, 3)
+	PlayerRegistry.add_entry(pid, &"knight")
+	var hero := PlayerCharacter.new()
+	Combatant.setup_body(hero, 0.42, 1.6)
+	add_child(hero)
+	hero.configure(pid, ArchetypeDB.get_archetype(&"knight"))
+	var health := hero.health
+	hero.is_statue = true
+	hero.take_damage(2, hero.global_position + Vector3.FORWARD, 5.0, 2.0)
+	_check("a hero turned to stone is out of sight, out of the way and cannot be hurt",
+			not hero.visual.visible and hero.collision_layer == 0 and hero.health == health
+			and hero.knockback_time <= 0.0)
+	hero.is_statue = false
+	_check("and back as they were when they turn back",
+			hero.visual.visible and hero.collision_layer == Combatant.LAYER_COMBATANT)
+	hero.queue_free()
+	PlayerRegistry.despawn(pid)
+	PlayerRegistry.roster.erase(pid)
+	statue.queue_free()
+	other.queue_free()
+	switch.queue_free()

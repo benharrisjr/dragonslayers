@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bvm2t8ni2dvo8"
-path="res://.godot/imported/Ninja_ninja_texture_A.png-25df8f00029672b22d4dbac28eaff8d0.ctex"
+uid="uid://c02y8vredpy0l"
+path.s3tc="res://.godot/imported/Ninja_ninja_texture_A.png-25df8f00029672b22d4dbac28eaff8d0.s3tc.ctex"
+path.etc2="res://.godot/imported/Ninja_ninja_texture_A.png-25df8f00029672b22d4dbac28eaff8d0.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8dcb004c1a7177558b8ce723094e8d7b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/8 - February 2024 - Ninja/character/Ninja_ninja_texture_A.png"
-dest_files=["res://.godot/imported/Ninja_ninja_texture_A.png-25df8f00029672b22d4dbac28eaff8d0.ctex"]
+dest_files=["res://.godot/imported/Ninja_ninja_texture_A.png-25df8f00029672b22d4dbac28eaff8d0.s3tc.ctex", "res://.godot/imported/Ninja_ninja_texture_A.png-25df8f00029672b22d4dbac28eaff8d0.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

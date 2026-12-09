@@ -18,7 +18,7 @@ extends Control
 ## It plays by pressing the player's own input actions (p0_item_1, p0_left...), so everything
 ## that reads PlayerInput -- the hero, the gear panel, the shop -- works without knowing.
 
-const BUTTONS: Array[String] = ["Map", "Gear", "Menu"]
+const BUTTONS: Array[String] = ["Statue", "Map", "Gear", "Menu"]
 const BUTTON_SIZE := Vector2(54, 30)
 const BUTTON_SIZE_TOUCH := Vector2(72, 40)
 ## How far outside a frame or button a press still counts (HUD pixels): fingers are not cursors.
@@ -243,6 +243,8 @@ func _let_go(action: String) -> void:
 func _press_button(index: int) -> void:
 	var main := _main()
 	match BUTTONS[index]:
+		"Statue":
+			player.toggle_statue()
 		"Map":
 			if main != null:
 				main.toggle_map()
@@ -262,7 +264,7 @@ func _main() -> Main:
 	return null
 
 
-## Map, Gear and Menu in a row under the equipment frames.
+## Statue (into the hero's statue and back), Map, Gear and Menu in a row under the equipment frames.
 func _build() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)

@@ -415,7 +415,9 @@ func spot_player() -> Combatant:
 	var best_distance := INF
 	for body in PlayerRegistry.living_bodies():
 		var player := body as Combatant
-		if player == null or not can_see(player.global_position, player):
+		## Nobody looks twice at a statue.
+		if player == null or (player is PlayerCharacter and (player as PlayerCharacter).is_statue) \
+				or not can_see(player.global_position, player):
 			continue
 		var distance := global_position.distance_to(player.global_position)
 		if distance < best_distance:

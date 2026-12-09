@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bkl7gfwkkm1gb"
-path="res://.godot/imported/MagicalGirl_magical_girl_texture_A.png-09c3e16a005c5af74ecdd8f315fbb2bb.ctex"
+uid="uid://dcolo0wcfrj61"
+path.s3tc="res://.godot/imported/MagicalGirl_magical_girl_texture_A.png-09c3e16a005c5af74ecdd8f315fbb2bb.s3tc.ctex"
+path.etc2="res://.godot/imported/MagicalGirl_magical_girl_texture_A.png-09c3e16a005c5af74ecdd8f315fbb2bb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3578ff244ec369f5fad5cff5cffeb489"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/11 - May 2026 - Magical Girl/characters/MagicalGirl_magical_girl_texture_A.png"
-dest_files=["res://.godot/imported/MagicalGirl_magical_girl_texture_A.png-09c3e16a005c5af74ecdd8f315fbb2bb.ctex"]
+dest_files=["res://.godot/imported/MagicalGirl_magical_girl_texture_A.png-09c3e16a005c5af74ecdd8f315fbb2bb.s3tc.ctex", "res://.godot/imported/MagicalGirl_magical_girl_texture_A.png-09c3e16a005c5af74ecdd8f315fbb2bb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

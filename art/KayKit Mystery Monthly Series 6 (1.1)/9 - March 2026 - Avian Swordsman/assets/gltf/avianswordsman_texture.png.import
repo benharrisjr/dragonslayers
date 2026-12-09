@@ -2,20 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dq60idgcjuy11"
-path="res://.godot/imported/avianswordsman_texture.png-ea18525c8e64b4b37332b0b54a31b401.ctex"
+uid="uid://dkbcagnptv10y"
+path.s3tc="res://.godot/imported/avianswordsman_texture.png-ea18525c8e64b4b37332b0b54a31b401.s3tc.ctex"
+path.etc2="res://.godot/imported/avianswordsman_texture.png-ea18525c8e64b4b37332b0b54a31b401.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/9 - March 2026 - Avian Swordsman/assets/gltf/avianswordsman_texture.png"
-dest_files=["res://.godot/imported/avianswordsman_texture.png-ea18525c8e64b4b37332b0b54a31b401.ctex"]
+dest_files=["res://.godot/imported/avianswordsman_texture.png-ea18525c8e64b4b37332b0b54a31b401.s3tc.ctex", "res://.godot/imported/avianswordsman_texture.png-ea18525c8e64b4b37332b0b54a31b401.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -23,7 +25,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -37,4 +39,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

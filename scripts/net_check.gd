@@ -19,6 +19,8 @@ var report_delay: float = 6.0
 var _elapsed: float = 0.0
 var _done: bool = false
 var _prodded: bool = false
+var _turned: bool = false
+var _shoved: bool = false
 
 
 func _process(delta: float) -> void:
@@ -31,6 +33,24 @@ func _process(delta: float) -> void:
 	if not _prodded and _elapsed > report_delay - 2.5 and NetworkManager.is_host():
 		_prodded = true
 		_prod_players()
+	## Then every machine turns its own heroes into their statues, and the host shoves each one a
+	## step, so the reports show whether the statues stand in the same places everywhere.
+	if not _turned and _elapsed > report_delay - 2.0:
+		_turned = true
+		for pid in PlayerRegistry.local_pids():
+			var body := PlayerRegistry.body_of(pid) as PlayerCharacter
+			if body != null:
+				body.toggle_statue()
+	if not _shoved and _elapsed > report_delay - 0.9 and NetworkManager.is_host():
+		_shoved = true
+		for node in get_tree().get_nodes_in_group(PlayerStatue.GROUP):
+			var standing := node as PlayerStatue
+			## Whichever way there is room: they start in town, among the stalls.
+			for way: Vector3 in [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]:
+				if standing._room_for(standing.position + way * standing.step):
+					print("   HOST shoves %s %s" % [standing.name, way])
+					standing.request_push(way)
+					break
 	## Every machine "speaks" once a second -- a test tone straight into the voice chat's send
 	## path, since a headless run has no microphone -- so the reports show whose voice arrived.
 	if _elapsed > 5.0 and int(_elapsed) != int(_elapsed - delta):
@@ -83,9 +103,14 @@ func _report() -> void:
 		if body == null:
 			print("   %s player %d has no body" % [role, pid])
 			continue
-		print("   %s player %d (%s) at %s hp=%d/%d gear=%s" % [role, pid, body.archetype.id,
+		print("   %s player %d (%s) at %s hp=%d/%d gear=%s statue=%s" % [role, pid, body.archetype.id,
 				body.global_position.snapped(Vector3.ONE * 0.1), body.health, body.max_health,
-				",".join(body.gear)])
+				",".join(body.gear), body.is_statue])
+	var statues: Array[String] = []
+	for node in get_tree().get_nodes_in_group(PlayerStatue.GROUP):
+		statues.append("%s at %s" % [node.name, (node as Node3D).global_position.snapped(Vector3.ONE * 0.1)])
+	statues.sort()
+	print("   %s statues: %s" % [role, "; ".join(PackedStringArray(statues))])
 
 
 func _prod_players() -> void:

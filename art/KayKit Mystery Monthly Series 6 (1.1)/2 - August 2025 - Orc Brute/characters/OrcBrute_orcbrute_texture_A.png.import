@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://day8yhxcr8hqo"
-path="res://.godot/imported/OrcBrute_orcbrute_texture_A.png-7fa268ee6cd05b1b17983f85d88a4763.ctex"
+uid="uid://dnpgsnwx423j7"
+path.s3tc="res://.godot/imported/OrcBrute_orcbrute_texture_A.png-7fa268ee6cd05b1b17983f85d88a4763.s3tc.ctex"
+path.etc2="res://.godot/imported/OrcBrute_orcbrute_texture_A.png-7fa268ee6cd05b1b17983f85d88a4763.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "348d500c7b1a64e06baa0eae7749031e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 6 (1.1)/2 - August 2025 - Orc Brute/characters/OrcBrute_orcbrute_texture_A.png"
-dest_files=["res://.godot/imported/OrcBrute_orcbrute_texture_A.png-7fa268ee6cd05b1b17983f85d88a4763.ctex"]
+dest_files=["res://.godot/imported/OrcBrute_orcbrute_texture_A.png-7fa268ee6cd05b1b17983f85d88a4763.s3tc.ctex", "res://.godot/imported/OrcBrute_orcbrute_texture_A.png-7fa268ee6cd05b1b17983f85d88a4763.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

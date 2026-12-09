@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://banlrcgpy7t3r"
-path="res://.godot/imported/Robot_One_robot_texture.png-b83b039645f335f40968e2d804826c9e.ctex"
+uid="uid://cqy6g72d505ra"
+path.s3tc="res://.godot/imported/Robot_One_robot_texture.png-b83b039645f335f40968e2d804826c9e.s3tc.ctex"
+path.etc2="res://.godot/imported/Robot_One_robot_texture.png-b83b039645f335f40968e2d804826c9e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4c6636c0a047bfffdaf82880082c1dc5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/12 - June 2024 - Robot/characters/Robot_One_robot_texture.png"
-dest_files=["res://.godot/imported/Robot_One_robot_texture.png-b83b039645f335f40968e2d804826c9e.ctex"]
+dest_files=["res://.godot/imported/Robot_One_robot_texture.png-b83b039645f335f40968e2d804826c9e.s3tc.ctex", "res://.godot/imported/Robot_One_robot_texture.png-b83b039645f335f40968e2d804826c9e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

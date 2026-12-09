@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmkf7n82olmr0"
-path="res://.godot/imported/roofrack_empty_car_texture.png-ee9f6e6231482eec5f2e0edb5de5b238.ctex"
+uid="uid://dt0qgiqu6okrx"
+path.s3tc="res://.godot/imported/roofrack_empty_car_texture.png-ee9f6e6231482eec5f2e0edb5de5b238.s3tc.ctex"
+path.etc2="res://.godot/imported/roofrack_empty_car_texture.png-ee9f6e6231482eec5f2e0edb5de5b238.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "58cfcae9f311c95d4c3e8b44443328e0"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/2 - August 2023 - Driver/assets/gltf/roofrack_empty_car_texture.png"
-dest_files=["res://.godot/imported/roofrack_empty_car_texture.png-ee9f6e6231482eec5f2e0edb5de5b238.ctex"]
+dest_files=["res://.godot/imported/roofrack_empty_car_texture.png-ee9f6e6231482eec5f2e0edb5de5b238.s3tc.ctex", "res://.godot/imported/roofrack_empty_car_texture.png-ee9f6e6231482eec5f2e0edb5de5b238.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

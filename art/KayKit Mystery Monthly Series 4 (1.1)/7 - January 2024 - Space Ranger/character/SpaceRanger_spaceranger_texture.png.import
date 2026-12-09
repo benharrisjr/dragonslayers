@@ -2,10 +2,12 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bfsm4ubj0vdfl"
-path="res://.godot/imported/SpaceRanger_spaceranger_texture.png-9ecb8b91ccb829b0f49034386cb530ad.ctex"
+uid="uid://4lutnhqau1jc"
+path.s3tc="res://.godot/imported/SpaceRanger_spaceranger_texture.png-9ecb8b91ccb829b0f49034386cb530ad.s3tc.ctex"
+path.etc2="res://.godot/imported/SpaceRanger_spaceranger_texture.png-9ecb8b91ccb829b0f49034386cb530ad.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "33d432170a99f8c848b170e3281b2204"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/KayKit Mystery Monthly Series 4 (1.1)/7 - January 2024 - Space Ranger/character/SpaceRanger_spaceranger_texture.png"
-dest_files=["res://.godot/imported/SpaceRanger_spaceranger_texture.png-9ecb8b91ccb829b0f49034386cb530ad.ctex"]
+dest_files=["res://.godot/imported/SpaceRanger_spaceranger_texture.png-9ecb8b91ccb829b0f49034386cb530ad.s3tc.ctex", "res://.godot/imported/SpaceRanger_spaceranger_texture.png-9ecb8b91ccb829b0f49034386cb530ad.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
